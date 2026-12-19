@@ -14,6 +14,7 @@ vec.tap is a timetabling system for Thai vocational colleges (ปวช./ปว�
 - **First run:** if `storage/installed.lock` is missing, every request redirects to `install.php`. The installer writes `config/config.php` (DB settings and the `app_key` used by `Crypto` to encrypt AI keys), runs migrations, can seed 3 sample schools (`database/seed.php`), and creates the superadmin. `config/config.php` and the lock file are gitignored.
 - **Linux sandbox:** `scripts/install.sh` copies the helpers to `/opt/vec-tap`. `scripts/start.sh` starts MariaDB, then runs `scripts/provision.php`, which creates the DB and user, migrates, seeds, and writes the config. Credentials go in `/opt/vec-tap/secrets.env`. `scripts/router.php` is the router for `php -S` and copies the `.htaccess` rules.
 - **Syntax check (the only check there is):** `C:/xampp/php/php.exe -l app/Http.php`. Check every PHP file you touch.
+- `app/bootstrap.php` sets the timezone to `Asia/Bangkok`, overriding XAMPP's `php.ini` (`Europe/Berlin`), so PHP's `date()` matches MariaDB's `NOW()`.
 - The database must be MariaDB 10+. `Database::assertMariaDb` refuses MySQL. Migrations use window functions and MariaDB SQL.
 
 ## Architecture

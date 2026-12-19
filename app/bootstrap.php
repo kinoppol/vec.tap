@@ -20,6 +20,7 @@ require_once __DIR__ . '/Rms.php';
 require_once __DIR__ . '/SelfUpdate.php';
 require_once __DIR__ . '/Ui.php';
 
+date_default_timezone_set('Asia/Bangkok');
 boot_session();
 send_security_headers();
 
