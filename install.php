@@ -442,6 +442,13 @@ function installer_write_config(array $db, string $appKey): void
         'app_key' => $appKey,
         'installed_at' => date('c'),
     ];
+    // ติดตั้งซ้ำแล้วต้องไม่ทำค่าตั้งอื่นหาย เช่น oa (RVC-ONE), self_update, git_binary
+    if (is_file(config_path())) {
+        $existing = require config_path();
+        if (is_array($existing)) {
+            $config += array_diff_key($existing, $config);
+        }
+    }
     $content = "<?php\ndeclare(strict_types=1);\n\nreturn " . var_export($config, true) . ";\n";
     if (file_put_contents(config_path(), $content) === false) {
         throw new RuntimeException('เขียนไฟล์ config/config.php ไม่ได้');

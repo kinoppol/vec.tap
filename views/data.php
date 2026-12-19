@@ -71,7 +71,7 @@ if ($minMode === 'required' && $maxMode === 'required') {
     <div data-hint-body>
         <p class="hint"><?= e($hourHint) ?></p>
         <p class="hint">ไฟล์ทักษะมีคอลัมน์ชื่อกับทักษะ หนึ่งแถวต่อหนึ่งทักษะ หรือหลายทักษะในช่องเดียวคั่นด้วย | การนำเข้าแทนที่ทักษะของครูที่มีชื่อในไฟล์</p>
-        <?php if ($canAssign): ?><p class="hint">สร้างบัญชีจากชื่อครูได้ในคอลัมน์ครูผู้สอน ชื่อผู้ใช้คือเลขประจำตัวประชาชน 13 หลัก บัญชีนี้จัดตารางได้เฉพาะกลุ่มที่มอบหมายในแท็บกลุ่มผู้เรียน</p><?php endif; ?>
+        <?php if ($canAssign): ?><p class="hint">ครูเข้าสู่ระบบผ่าน RVC-ONE ระบบสร้างบัญชีให้เองเมื่อเข้าครั้งแรก บัญชีครูจัดตารางได้เฉพาะกลุ่มที่มอบหมายในแท็บกลุ่มผู้เรียน</p><?php endif; ?>
     </div>
 </div>
 <div class="card table-wrap" data-datatable data-empty-text="ยังไม่มีครูในสถานศึกษานี้">
@@ -118,19 +118,10 @@ if ($minMode === 'required' && $maxMode === 'required') {
                     <strong><?= e($teacher['name']) ?></strong>
                     <?php if ($account !== ''): ?>
                         <small class="muted">ชื่อผู้ใช้ <?= e($account) ?></small>
-                    <?php elseif ($canAssign): ?>
-                        <form method="post" action="<?= e(url('/data')) ?>" class="account-add">
-                            <?= Csrf::field() ?>
-                            <input type="hidden" name="action" value="create_teacher_user">
-                            <input type="hidden" name="teacher_id" value="<?= (int) $teacher['id'] ?>">
-                            <?php if ($hasCitizenId): ?>
-                                <small class="muted">ชื่อผู้ใช้ <?= e($citizenId) ?></small>
-                            <?php else: ?>
-                                <input name="citizen_id" required inputmode="numeric" maxlength="13" pattern="\d{13}" placeholder="เลขประจำตัวประชาชน 13 หลัก" autocomplete="off">
-                            <?php endif; ?>
-                            <input type="password" name="password" required minlength="8" placeholder="รหัสผ่านอย่างน้อย 8 ตัว" autocomplete="new-password">
-                            <button class="btn" type="submit">สร้างบัญชี</button>
-                        </form>
+                    <?php elseif (!empty($teacher['oa_user_id'])): ?>
+                        <small class="muted">เชื่อม RVC-ONE แล้ว · บัญชีสร้างเมื่อเข้าสู่ระบบครั้งแรก</small>
+                    <?php else: ?>
+                        <small class="muted">ยังไม่พบใน RVC-ONE</small>
                     <?php endif; ?>
                 </td>
                 <td data-text="<?= e(trim($teacher['dept'] . ' ' . $teacher['degree'])) ?>"><?= e($teacher['dept']) ?><small><?= e($teacher['degree']) ?></small></td>

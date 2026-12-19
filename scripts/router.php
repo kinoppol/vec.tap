@@ -8,7 +8,7 @@ if ($uri === '') {
 }
 
 $first = explode('/', trim($uri, '/'))[0] ?? '';
-if (in_array($first, ['app', 'config', 'database', 'storage'], true)) {
+if (in_array($first, ['app', 'config', 'database', 'scripts', 'storage'], true)) {
     http_response_code(403);
     header('Content-Type: text/plain; charset=UTF-8');
     echo "Forbidden\n";

@@ -496,3 +496,10 @@ details pre { white-space: pre-wrap; background: #FDFBFD; padding: 10px; border-
     .busy-spin, .busy-bar::before { animation-duration: 3s; }
     .busy-overlay { animation: none; }
 }
+.user-access { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.user-access select, .user-access input:not([type=checkbox]) { border: 1px solid #E2D8E4; border-radius: 8px; padding: 6px 8px; background: #fff; }
+.user-access input[name=oa_user_id] { width: 150px; }
+.sso-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; margin: 8px 0; }
+.sso-or::before, .sso-or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.admin-login summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+.admin-login form { margin-top: 12px; }

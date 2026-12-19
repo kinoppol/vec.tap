@@ -2358,7 +2358,7 @@ final class Repo
     public static function usersForSchool(int $schoolId): array
     {
         $statement = Database::pdo()->prepare(
-            'SELECT id, username, display_name, role FROM users WHERE school_id = :school_id ORDER BY id'
+            'SELECT id, username, display_name, role, oa_user_id, is_active FROM users WHERE school_id = :school_id ORDER BY id'
         );
         $statement->execute(['school_id' => $schoolId]);
         return $statement->fetchAll();
@@ -2380,55 +2380,29 @@ final class Repo
         return $accounts;
     }
 
-    public static function createTeacherUser(int $schoolId, int $teacherId, string $password, string $citizenId = ''): void
+    public static function schoolName(int $schoolId): ?string
     {
-        $teacher = self::teacher($schoolId, $teacherId);
-        if ($teacher === null) {
-            throw new RuntimeException('ไม่พบครูผู้สอน');
-        }
-        if (isset(self::teacherAccounts($schoolId)[$teacherId])) {
-            throw new RuntimeException('ครูคนนี้มีบัญชีอยู่แล้ว');
-        }
-        $stored = preg_replace('/\D/', '', (string) ($teacher['rms_people_id'] ?? '')) ?? '';
-        $typed = preg_replace('/\D/', '', $citizenId) ?? '';
-        if (preg_match('/^\d{13}$/', $stored) === 1) {
-            $username = $stored;
-        } elseif (preg_match('/^\d{13}$/', $typed) === 1) {
-            $username = $typed;
-            try {
-                Database::pdo()->prepare(
-                    'UPDATE teachers SET rms_people_id = :people_id
-                     WHERE id = :id AND school_id = :school_id AND (rms_people_id IS NULL OR rms_people_id = \'\')'
-                )->execute([
-                    'people_id' => $username,
-                    'id' => $teacherId,
-                    'school_id' => $schoolId,
-                ]);
-            } catch (PDOException $exception) {
-                if ($exception->getCode() === '23000') {
-                    throw new RuntimeException('มีเลขประจำตัวนี้ในสถานศึกษาแล้ว');
-                }
-                throw $exception;
-            }
-        } else {
-            throw new RuntimeException('เลขประจำตัวประชาชนต้องเป็นตัวเลข 13 หลัก');
-        }
-        if (strlen($password) < 8) {
-            throw new RuntimeException('รหัสผ่านต้องยาวอย่างน้อย 8 ตัว');
+        $statement = Database::pdo()->prepare('SELECT name FROM schools WHERE id = :id');
+        $statement->execute(['id' => $schoolId]);
+        $name = $statement->fetchColumn();
+        return $name === false ? null : (string) $name;
+    }
+
+    /** ผู้ดูแลระบบสูงสุดกำหนดบทบาท รหัสผู้ใช้ RVC-ONE และการเปิดใช้ของบัญชีที่ไม่ใช่ superadmin */
+    public static function updateUserAccess(int $userId, string $role, ?int $oaUserId, bool $active): void
+    {
+        $pdo = Database::pdo();
+        $statement = $pdo->prepare('SELECT id FROM users WHERE id = :id AND role <> \'superadmin\'');
+        $statement->execute(['id' => $userId]);
+        if (!$statement->fetchColumn()) {
+            throw new RuntimeException('ไม่พบผู้ใช้');
         }
         try {
-            Auth::insert(
-                Database::pdo(),
-                $schoolId,
-                $teacherId,
-                $username,
-                $password,
-                (string) $teacher['name'],
-                'teacher'
-            );
+            $pdo->prepare('UPDATE users SET role = :role, oa_user_id = :oa_user_id, is_active = :active WHERE id = :id')
+                ->execute(['role' => $role, 'oa_user_id' => $oaUserId, 'active' => $active ? 1 : 0, 'id' => $userId]);
         } catch (PDOException $exception) {
             if ($exception->getCode() === '23000') {
-                throw new RuntimeException('มีชื่อผู้ใช้นี้แล้ว');
+                throw new RuntimeException('รหัสผู้ใช้ RVC-ONE นี้ผูกกับบัญชีอื่นอยู่แล้ว');
             }
             throw $exception;
         }

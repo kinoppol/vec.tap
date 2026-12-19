@@ -16,7 +16,8 @@ require_once __DIR__ . '/Skills.php';
 require_once __DIR__ . '/AiClient.php';
 require_once __DIR__ . '/Assistant.php';
 require_once __DIR__ . '/Spreadsheet.php';
-require_once __DIR__ . '/Rms.php';
+require_once __DIR__ . '/RvcOne.php';
+require_once __DIR__ . '/UserSync.php';
 require_once __DIR__ . '/SelfUpdate.php';
 require_once __DIR__ . '/Ui.php';
 

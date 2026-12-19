@@ -27,14 +27,114 @@ final class Auth
         return (int) $pdo->lastInsertId();
     }
 
+    /** รหัสผ่านใช้ได้เฉพาะผู้ดูแลระบบสูงสุด (ทางสำรองเมื่อ RVC-ONE ใช้ไม่ได้) ผู้ใช้อื่นเข้าผ่าน RVC-ONE */
     public static function attempt(string $username, string $password): bool
     {
-        $statement = Database::pdo()->prepare('SELECT * FROM users WHERE username = :username LIMIT 1');
+        $statement = Database::pdo()->prepare('SELECT * FROM users WHERE username = :username AND role = \'superadmin\' LIMIT 1');
         $statement->execute(['username' => $username]);
         $user = $statement->fetch();
-        if (!$user || !password_verify($password, (string) $user['password_hash'])) {
+        if (!$user || !password_verify($password, (string) $user['password_hash']) || (int) ($user['is_active'] ?? 1) !== 1) {
             return false;
         }
+        self::start($user);
+        return true;
+    }
+
+    /**
+     * สร้าง session จากผู้ใช้ที่ RVC-ONE ยืนยันแล้ว (object user จาก verify_token)
+     * คืนข้อความปฏิเสธ หรือ null เมื่อเข้าสู่ระบบสำเร็จ
+     */
+    public static function loginFromRvcOne(array $oaUser): ?string
+    {
+        $pdo = Database::pdo();
+        $oaId = (int) ($oaUser['id'] ?? 0);
+        if ($oaId <= 0) {
+            return 'ข้อมูลผู้ใช้จาก RVC-ONE ไม่ครบ';
+        }
+        $find = $pdo->prepare('SELECT * FROM users WHERE oa_user_id = :oa_user_id LIMIT 1');
+        $find->execute(['oa_user_id' => $oaId]);
+        $user = $find->fetch();
+        if (!$user) {
+            if (($oaUser['user_type'] ?? '') === 'student') {
+                return 'ระบบจัดตารางเรียนเปิดให้ครูและบุคลากรเท่านั้น';
+            }
+            if (!UserSync::isActive($oaUser)) {
+                return 'บัญชี RVC-ONE นี้ถูกระงับ';
+            }
+            $user = self::linkRvcOne($oaUser);
+            if ($user === null) {
+                return 'ไม่พบข้อมูลครูหรือบุคลากรที่ตรงกับบัญชี RVC-ONE นี้ กรุณาติดต่อผู้ดูแลระบบ';
+            }
+        }
+        if ((int) ($user['is_active'] ?? 1) !== 1) {
+            return 'บัญชีนี้ถูกระงับการใช้งาน';
+        }
+        self::start($user);
+        return null;
+    }
+
+    /** หา/สร้างบัญชีให้ผู้ใช้ RVC-ONE ที่เข้าครั้งแรก: จับคู่อีเมลกับบัญชีเดิม หรือจับคู่กับครู แล้วสร้างบัญชีครู */
+    private static function linkRvcOne(array $oaUser): ?array
+    {
+        $pdo = Database::pdo();
+        $oaId = (int) $oaUser['id'];
+        $link = $pdo->prepare('UPDATE users SET oa_user_id = :oa_user_id WHERE id = :id AND oa_user_id IS NULL');
+        foreach (['email', 'google_email', 'username'] as $field) {
+            $value = trim((string) ($oaUser[$field] ?? ''));
+            if ($value === '') {
+                continue;
+            }
+            $statement = $pdo->prepare(
+                'SELECT * FROM users WHERE LOWER(username) = LOWER(:username) AND oa_user_id IS NULL AND role <> \'superadmin\' LIMIT 1'
+            );
+            $statement->execute(['username' => $value]);
+            $user = $statement->fetch();
+            if ($user) {
+                $link->execute(['oa_user_id' => $oaId, 'id' => $user['id']]);
+                $user['oa_user_id'] = $oaId;
+                return $user;
+            }
+        }
+        $schoolId = RvcOne::schoolId();
+        if (!SchoolContext::exists($schoolId)) {
+            return null;
+        }
+        $teacherId = UserSync::upsertStaff($schoolId, $oaUser);
+        $statement = $pdo->prepare('SELECT * FROM users WHERE oa_user_id = :oa_user_id OR (teacher_id = :teacher_id AND oa_user_id IS NULL) ORDER BY oa_user_id IS NULL LIMIT 1');
+        $statement->execute(['oa_user_id' => $oaId, 'teacher_id' => $teacherId]);
+        $user = $statement->fetch();
+        if ($user) {
+            if ($user['oa_user_id'] === null) {
+                $link->execute(['oa_user_id' => $oaId, 'id' => $user['id']]);
+                $user['oa_user_id'] = $oaId;
+            }
+            return $user;
+        }
+        $id = self::insert($pdo, $schoolId, $teacherId, self::freeUsername($oaUser), bin2hex(random_bytes(24)), UserSync::fullName($oaUser) ?: 'ผู้ใช้ RVC-ONE ' . $oaId, 'teacher');
+        $pdo->prepare('UPDATE users SET oa_user_id = :oa_user_id WHERE id = :id')->execute(['oa_user_id' => $oaId, 'id' => $id]);
+        $statement = $pdo->prepare('SELECT * FROM users WHERE id = :id');
+        $statement->execute(['id' => $id]);
+        return $statement->fetch() ?: null;
+    }
+
+    private static function freeUsername(array $oaUser): string
+    {
+        $exists = Database::pdo()->prepare('SELECT 1 FROM users WHERE LOWER(username) = LOWER(:username)');
+        foreach ([$oaUser['username'] ?? '', $oaUser['email'] ?? '', 'rvc-' . (int) $oaUser['id']] as $candidate) {
+            $candidate = trim((string) $candidate);
+            if ($candidate === '' || !valid_username($candidate)) {
+                continue;
+            }
+            $exists->execute(['username' => $candidate]);
+            if (!$exists->fetchColumn()) {
+                return $candidate;
+            }
+        }
+        return 'rvc-' . (int) $oaUser['id'] . '-' . bin2hex(random_bytes(3));
+    }
+
+    private static function start(array $user): void
+    {
         session_regenerate_id(true);
         $_SESSION['user_id'] = (int) $user['id'];
         if ($user['role'] === 'superadmin') {
@@ -44,7 +144,6 @@ final class Auth
             $_SESSION['school_id'] = (int) $user['school_id'];
         }
         unset($_SESSION['pick'], $_SESSION['selected_entry'], $_SESSION['chat'], $_SESSION['pending_action']);
-        return true;
     }
 
     public static function logout(): void
@@ -76,7 +175,7 @@ final class Auth
         $statement = Database::pdo()->prepare('SELECT * FROM users WHERE id = :id LIMIT 1');
         $statement->execute(['id' => $id]);
         $user = $statement->fetch();
-        if (!$user) {
+        if (!$user || (int) ($user['is_active'] ?? 1) !== 1) {
             return null;
         }
         $cached = $user;

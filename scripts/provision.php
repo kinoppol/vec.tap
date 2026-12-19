@@ -131,6 +131,12 @@ $config = [
     'app_key' => $appKey,
     'installed_at' => date('c'),
 ];
+if (isset($existing) && is_array($existing)) {
+    $config += array_diff_key($existing, $config);
+}
+if (!empty($env['OA_CLIENT_SECRET'])) {
+    $config['oa'] = ['client_secret' => $env['OA_CLIENT_SECRET']] + (is_array($config['oa'] ?? null) ? $config['oa'] : []);
+}
 $content = "<?php\ndeclare(strict_types=1);\n\nreturn " . var_export($config, true) . ";\n";
 if (file_put_contents($configFile, $content) === false) {
     fwrite(STDERR, "vec-tap: could not write config.php\n");

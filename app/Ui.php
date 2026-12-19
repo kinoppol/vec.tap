@@ -45,11 +45,9 @@ function app_shell(string $currentPage): array
     $system = [
         $item('data', 'ข้อมูลพื้นฐาน', 'bi-database'),
     ];
-    if ($user && in_array($user['role'], ['superadmin', 'school_admin', 'scheduler'], true)) {
-        $system[] = $item('rms', 'นำเข้าจาก RMS', 'bi-cloud-download');
-    }
     $system[] = $item('ai', 'ตั้งค่าผู้ช่วย AI', 'bi-cpu');
     if ($user && $user['role'] === 'superadmin') {
+        $system[] = $item('sync', 'ซิงค์ผู้ใช้ RVC-ONE', 'bi-people');
         $system[] = $item('schools', 'สถานศึกษา', 'bi-buildings');
         $system[] = $item('migrations', 'ปรับปรุงฐานข้อมูล', 'bi-arrow-repeat');
         $system[] = $item('update', 'อัปเดตระบบ', 'bi-cloud-arrow-down');
@@ -88,7 +86,7 @@ function app_shell(string $currentPage): array
             'policies' => 'นโยบายการจัดตาราง',
             'skills' => 'วิเคราะห์ทักษะครูและแบ่งรายวิชา',
             'data' => 'ข้อมูลพื้นฐาน',
-            'rms' => 'นำเข้าจาก RMS',
+            'sync' => 'ซิงค์ผู้ใช้ RVC-ONE',
             'ai' => 'ตั้งค่าผู้ช่วย AI',
             'schools' => 'สถานศึกษา',
             'migrations' => 'ปรับปรุงฐานข้อมูล',

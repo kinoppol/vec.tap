@@ -6,7 +6,8 @@ function dispatch(): void
     $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
     $path = request_path();
 
-    if ($method === 'POST') {
+    // callback ของ RVC-ONE เป็น POST ข้ามโดเมน ป้องกันด้วย state และการ verify โทเคนแทน CSRF token
+    if ($method === 'POST' && $path !== '/auth/callback') {
         Csrf::check();
     }
 
@@ -20,6 +21,14 @@ function dispatch(): void
     }
     if ($path === '/login' && $method === 'POST') {
         page_login_post();
+        return;
+    }
+    if ($path === '/auth/login' && $method === 'GET') {
+        page_sso_start();
+        return;
+    }
+    if ($path === '/auth/callback') {
+        page_sso_callback($method);
         return;
     }
     if ($path === '/logout' && $method === 'POST') {
@@ -90,12 +99,12 @@ function dispatch(): void
         page_print();
         return;
     }
-    if ($path === '/rms' && $method === 'GET') {
-        page_rms();
+    if ($path === '/sync' && $method === 'GET') {
+        page_sync();
         return;
     }
-    if ($path === '/rms' && $method === 'POST') {
-        page_rms_post();
+    if ($path === '/sync' && $method === 'POST') {
+        page_sync_post();
         return;
     }
     if ($path === '/ai' && $method === 'GET') {
@@ -167,7 +176,84 @@ function page_login(): void
     if (Auth::check()) {
         redirect('/dashboard');
     }
-    render('login', ['error' => flash()], 'blank');
+    render('login', ['error' => flash(), 'ssoReady' => RvcOne::configured()], 'blank');
+}
+
+function login_failure(int $status, string $message): never
+{
+    http_response_code($status);
+    render('login', ['error' => ['type' => 'err', 'text' => $message], 'ssoReady' => RvcOne::configured()], 'blank');
+    exit;
+}
+
+function sso_state_cookie(string $value, int $expires): void
+{
+    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+    $path = base_path();
+    // callback มาเป็น POST จากโดเมน RVC-ONE คุกกี้ session แบบ Lax จะไม่ถูกส่งมา จึงเก็บ state ซ้ำในคุกกี้ SameSite=None
+    setcookie('vec_sso_state', $value, [
+        'expires' => $expires,
+        'path' => $path === '' ? '/' : $path,
+        'secure' => $secure,
+        'httponly' => true,
+        'samesite' => $secure ? 'None' : 'Lax',
+    ]);
+}
+
+function page_sso_start(): void
+{
+    if (!RvcOne::configured()) {
+        login_failure(503, 'ยังไม่ได้ตั้งค่าการเชื่อมต่อ RVC-ONE ใน config/config.php กรุณาติดต่อผู้ดูแลระบบ');
+    }
+    $state = bin2hex(random_bytes(24));
+    $_SESSION['sso_state'] = $state;
+    sso_state_cookie($state, time() + 600);
+    header('Location: ' . RvcOne::authorizeUrl($state));
+    exit;
+}
+
+function page_sso_callback(string $method): void
+{
+    if ($method === 'GET') {
+        $error = (string) ($_GET['error'] ?? '');
+        if ($error === 'access_denied') {
+            unset($_SESSION['sso_state']);
+            sso_state_cookie('', time() - 3600);
+            login_failure(200, 'คุณยกเลิกการเข้าสู่ระบบผ่าน RVC-ONE หากต้องการใช้งานให้กดเข้าสู่ระบบอีกครั้ง');
+        }
+        if ($error !== '') {
+            login_failure(400, 'RVC-ONE แจ้งว่าเข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+        }
+        redirect('/login');
+    }
+    if ($method !== 'POST') {
+        http_response_code(405);
+        exit;
+    }
+    $stored = (string) ($_SESSION['sso_state'] ?? ($_COOKIE['vec_sso_state'] ?? ''));
+    unset($_SESSION['sso_state']);
+    sso_state_cookie('', time() - 3600);
+    $state = post_string('state');
+    if ($stored !== '' ? !hash_equals($stored, $state) : $state !== '') {
+        // มี state แต่ไม่ตรง หรือส่ง state มาแต่ไม่มีที่เก็บไว้ (หมดอายุ): ปฏิเสธ
+        // ไม่มีทั้งสองฝั่ง = ผู้ใช้กดเปิดจากหน้า Workspace ของ RVC-ONE ซึ่งยังต้องผ่านการ verify โทเคนด้านล่าง
+        login_failure(400, 'คำขอเข้าสู่ระบบไม่ถูกต้องหรือหมดอายุ กรุณากดเข้าสู่ระบบใหม่');
+    }
+    $tokenId = post_string('token_id');
+    $tokenKey = post_string('token_key');
+    if (preg_match('/^\d+_\d+$/', $tokenId) !== 1 || preg_match('/^[0-9a-f]{64}$/i', $tokenKey) !== 1) {
+        login_failure(400, 'ข้อมูลเข้าสู่ระบบจาก RVC-ONE ไม่ครบหรือรูปแบบไม่ถูกต้อง');
+    }
+    $result = RvcOne::verifyToken($tokenId, $tokenKey);
+    if (!$result['valid']) {
+        app_log('SSO verify failed: ' . preg_replace('/[^A-Za-z0-9 _.-]/', '', (string) $result['error']));
+        login_failure(401, RvcOne::errorMessage((string) $result['error']));
+    }
+    $refusal = Auth::loginFromRvcOne($result['user']);
+    if ($refusal !== null) {
+        login_failure(403, $refusal);
+    }
+    redirect('/dashboard');
 }
 
 function page_login_post(): void
@@ -175,7 +261,7 @@ function page_login_post(): void
     $username = post_string('username');
     $password = (string) ($_POST['password'] ?? '');
     if (!Auth::attempt($username, $password)) {
-        flash('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง', 'err');
+        flash('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง (รหัสผ่านใช้ได้เฉพาะผู้ดูแลระบบสูงสุด ผู้ใช้อื่นเข้าผ่าน RVC-ONE)', 'err');
         redirect('/login');
     }
     redirect('/dashboard');
@@ -1064,88 +1150,6 @@ function print_options(string $kind, array $groups, array $teachers, array $room
     return $options;
 }
 
-function page_rms(): void
-{
-    $user = Auth::requireRole(['superadmin', 'school_admin', 'scheduler']);
-    $schoolId = SchoolContext::id();
-    $resource = (string) ($_GET['view'] ?? 'students');
-    if (!in_array($resource, ['students', 'groups', 'plans', 'catalog', 'curricula', 'timetables', 'blocks', 'enrollments', 'holidays', 'schedules'], true)) {
-        $resource = 'students';
-    }
-    render('rms', [
-        'currentPage' => 'rms',
-        'baseUrl' => $schoolId > 0 ? Rms::baseUrl($schoolId) : '',
-        'canEditUrl' => in_array($user['role'], ['superadmin', 'school_admin'], true),
-        'terms' => $schoolId > 0 ? Rms::terms($schoolId) : [],
-        'counts' => $schoolId > 0 ? Rms::counts($schoolId) : [],
-        'browse' => $schoolId > 0 ? Rms::browse($schoolId, $resource, trim((string) ($_GET['q'] ?? '')), (int) ($_GET['page'] ?? 1)) : ['resource' => 'students', 'rows' => [], 'total' => 0, 'page' => 1, 'pages' => 1],
-        'query' => trim((string) ($_GET['q'] ?? '')),
-    ]);
-}
-
-function page_rms_post(): void
-{
-    $user = Auth::requireRole(['superadmin', 'school_admin', 'scheduler']);
-    $schoolId = SchoolContext::id();
-    if ($schoolId <= 0) {
-        rms_fail('ยังไม่มีสถานศึกษา');
-    }
-    $action = post_string('action');
-    try {
-        if ($action === 'save_url') {
-            if (!in_array($user['role'], ['superadmin', 'school_admin'], true)) {
-                throw new RuntimeException('เฉพาะผู้ดูแลสถานศึกษาตั้ง URL ของ RMS ได้');
-            }
-            Rms::saveBaseUrl($schoolId, post_string('base_url'));
-            flash('บันทึก URL ของ RMS สำหรับสถานศึกษานี้แล้ว');
-            redirect('/rms');
-        }
-        if ($action === 'current_term') {
-            Rms::setCurrentTerm($schoolId, (int) post_string('term_id'));
-            flash('ตั้งภาคเรียนปัจจุบันแล้ว การโหลดตารางเรียนจะใช้ภาคเรียนนี้');
-            redirect('/rms');
-        }
-        if ($action === 'count') {
-            $dataset = post_string('dataset');
-            if ($dataset === '') {
-                $dataset = 'students';
-            }
-            rms_ok(['total' => Rms::remoteCount($schoolId, $dataset)]);
-        }
-        if ($action === 'sync' || $action === 'sync_batch') {
-            $dataset = post_string('dataset');
-            $offset = max(0, (int) post_string('offset'));
-            $row = (int) post_string('row');
-            if ($row < 1) {
-                $row = $dataset === 'schedules' ? 1000 : 100;
-            }
-            rms_ok(Rms::sync($schoolId, $dataset, $offset, $row));
-        }
-        throw new RuntimeException('คำสั่งไม่ถูกต้อง');
-    } catch (Throwable $exception) {
-        if ($action === 'save_url' || $action === 'current_term') {
-            flash($exception->getMessage(), 'err');
-            redirect('/rms');
-        }
-        rms_fail($exception->getMessage());
-    }
-}
-
-function rms_ok(array $data): void
-{
-    header('Content-Type: application/json; charset=UTF-8');
-    echo json_encode(['ok' => true, 'data' => $data], JSON_UNESCAPED_UNICODE);
-    exit;
-}
-
-function rms_fail(string $message): void
-{
-    http_response_code(422);
-    header('Content-Type: application/json; charset=UTF-8');
-    echo json_encode(['ok' => false, 'message' => $message], JSON_UNESCAPED_UNICODE);
-    exit;
-}
-
 function page_data_post(): void
 {
     $user = Auth::requireUser();
@@ -1268,25 +1272,6 @@ function page_data_post(): void
             $returnTerm = (int) ($assignedGroup['term_id'] ?? 0);
         }
         redirect('/data?tab=groups' . ($returnTerm > 0 ? '&term=' . $returnTerm : ''));
-    }
-    if ($action === 'create_teacher_user') {
-        if (!in_array($user['role'], ['superadmin', 'school_admin'], true) || $schoolId <= 0) {
-            flash('เฉพาะผู้ดูแลสถานศึกษาสร้างบัญชีจากข้อมูลครูได้', 'err');
-            redirect('/data?tab=teachers');
-        }
-        try {
-            Repo::createTeacherUser(
-                $schoolId,
-                (int) post_string('teacher_id'),
-                (string) ($_POST['password'] ?? ''),
-                post_string('citizen_id')
-            );
-            flash('สร้างบัญชีครูแล้ว จัดตารางได้เฉพาะกลุ่มที่มอบหมายไว้');
-        } catch (Throwable $exception) {
-            $message = $exception instanceof RuntimeException ? $exception->getMessage() : 'สร้างบัญชีไม่สำเร็จ';
-            flash($message, 'err');
-        }
-        redirect('/data?tab=teachers');
     }
     if (in_array($action, ['save_twin_set', 'delete_twin_set'], true)) {
         $termId = (int) post_string('term_id');
@@ -1703,29 +1688,18 @@ function page_schools_post(): void
             $id = create_school(Database::pdo(), $name);
             SchoolContext::switchTo($id);
             flash('เพิ่มสถานศึกษาและค่าเริ่มต้นของ AI แยกจากแห่งอื่นแล้ว');
-        } elseif ($action === 'user') {
-            $schoolId = (int) post_string('school_id');
-            if (!SchoolContext::exists($schoolId)) {
-                throw new RuntimeException('ไม่พบสถานศึกษา');
-            }
-            $username = post_string('username');
-            $password = (string) ($_POST['password'] ?? '');
-            $display = post_string('display_name');
+        } elseif ($action === 'user_update') {
+            $userId = (int) post_string('user_id');
             $role = post_string('role');
-            if (!valid_username($username)) {
-                throw new RuntimeException(username_error());
-            }
-            if (strlen($password) < 8) {
-                throw new RuntimeException('รหัสผ่านต้องยาวอย่างน้อย 8 ตัว');
-            }
-            if ($display === '') {
-                throw new RuntimeException('กรอกชื่อที่แสดง');
-            }
             if (!in_array($role, ['school_admin', 'scheduler', 'teacher'], true)) {
                 throw new RuntimeException('บทบาทไม่ถูกต้อง');
             }
-            Auth::insert(Database::pdo(), $schoolId, null, $username, $password, $display, $role);
-            flash('เพิ่มผู้ใช้ให้สถานศึกษาแล้ว');
+            $oaText = post_string('oa_user_id');
+            if ($oaText !== '' && preg_match('/^\d{1,10}$/', $oaText) !== 1) {
+                throw new RuntimeException('รหัสผู้ใช้ RVC-ONE ต้องเป็นตัวเลข');
+            }
+            Repo::updateUserAccess($userId, $role, $oaText === '' ? null : (int) $oaText, post_string('is_active') === '1');
+            flash('บันทึกสิทธิ์ผู้ใช้แล้ว');
         }
     } catch (Throwable $exception) {
         $message = $exception instanceof PDOException ? 'บันทึกไม่สำเร็จ ชื่อผู้ใช้อาจซ้ำ' : $exception->getMessage();
@@ -1813,6 +1787,38 @@ function page_update_post(): void
     $_SESSION['self_update_result'] = ['action' => $action, 'at' => date('Y-m-d H:i:s'), 'migrations' => $migrations] + $result;
     flash((string) $result['message'], $result['ok'] ? 'ok' : 'err');
     redirect('/update');
+}
+
+function page_sync(): void
+{
+    Auth::requireRole(['superadmin']);
+    $settings = RvcOne::settings();
+    $result = $_SESSION['user_sync_result'] ?? null;
+    unset($_SESSION['user_sync_result']);
+    render('sync', [
+        'currentPage' => 'sync',
+        'configured' => RvcOne::configured(),
+        'settings' => ['client_id' => $settings['client_id'], 'base_url' => $settings['base_url'], 'redirect_uri' => $settings['redirect_uri'], 'school_id' => $settings['school_id']],
+        'school' => SchoolContext::exists($settings['school_id']) ? Repo::schoolName($settings['school_id']) : null,
+        'startUrl' => RvcOne::startUrl(),
+        'state' => UserSync::state($settings['school_id']),
+        'result' => is_array($result) ? $result : null,
+        'history' => UserSync::history(),
+        'cron' => '*/30 * * * * php ' . app_root() . '/scripts/user-sync.php',
+    ]);
+}
+
+function page_sync_post(): void
+{
+    Auth::requireRole(['superadmin']);
+    $full = post_string('action') === 'full';
+    @set_time_limit(1800);
+    session_write_close();
+    $result = UserSync::run($full, 'web');
+    boot_session();
+    $_SESSION['user_sync_result'] = $result;
+    flash((string) $result['message'], $result['ok'] ? 'ok' : 'err');
+    redirect('/sync');
 }
 
 function uploaded_rows(): array
