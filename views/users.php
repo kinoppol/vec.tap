@@ -77,8 +77,8 @@ $back = '/users' . ($backQuery !== '' ? '?' . $backQuery : '');
                             <input type="hidden" name="user_id" value="<?= (int) $row['id'] ?>">
                         </form>
                     </td>
-                    <?php if ($isSuper): ?><td><?= e((string) ($row['school_name'] ?? '—')) ?></td><?php endif; ?>
-                    <td>
+                    <?php if ($isSuper): ?><td data-label="สถานศึกษา"><?= e((string) ($row['school_name'] ?? '—')) ?></td><?php endif; ?>
+                    <td data-label="บทบาท">
                         <select name="role" form="<?= e($formId) ?>" aria-label="บทบาท" <?= $self ? 'disabled' : '' ?>>
                             <?php foreach ($roles as $role): ?>
                                 <option value="<?= e($role) ?>" <?= $row['role'] === $role ? 'selected' : '' ?>><?= e(role_label($role)) ?></option>
@@ -86,8 +86,8 @@ $back = '/users' . ($backQuery !== '' ? '?' . $backQuery : '');
                         </select>
                         <?php if ($self): ?><input type="hidden" name="role" value="<?= e((string) $row['role']) ?>" form="<?= e($formId) ?>"><?php endif; ?>
                     </td>
-                    <td><input name="oa_user_id" form="<?= e($formId) ?>" value="<?= e((string) ($row['oa_user_id'] ?? '')) ?>" inputmode="numeric" pattern="\d{1,10}" placeholder="ยังไม่เชื่อม" aria-label="รหัสผู้ใช้ RVC-ONE" class="oa-input"></td>
-                    <td>
+                    <td data-label="RVC-ONE"><input name="oa_user_id" form="<?= e($formId) ?>" value="<?= e((string) ($row['oa_user_id'] ?? '')) ?>" inputmode="numeric" pattern="\d{1,10}" placeholder="ยังไม่เชื่อม" aria-label="รหัสผู้ใช้ RVC-ONE" class="oa-input"></td>
+                    <td data-label="สถานะ">
                         <?php if ($self): ?>
                             <input type="hidden" name="is_active" value="1" form="<?= e($formId) ?>"><span class="tone-ok">เปิดใช้งาน</span>
                         <?php else: ?>
@@ -95,9 +95,9 @@ $back = '/users' . ($backQuery !== '' ? '?' . $backQuery : '');
                         <?php endif; ?>
                     </td>
                     <?php if ($passwordLogin): ?>
-                        <td><input type="password" name="password" form="<?= e($formId) ?>" minlength="8" placeholder="ไม่เปลี่ยน" autocomplete="new-password" aria-label="รหัสผ่านใหม่" class="oa-input"></td>
+                        <td data-label="รหัสผ่านใหม่"><input type="password" name="password" form="<?= e($formId) ?>" minlength="8" placeholder="ไม่เปลี่ยน" autocomplete="new-password" aria-label="รหัสผ่านใหม่" class="oa-input"></td>
                     <?php endif; ?>
-                    <td><button class="btn" type="submit" form="<?= e($formId) ?>">บันทึก</button></td>
+                    <td class="users-save"><button class="btn" type="submit" form="<?= e($formId) ?>">บันทึก</button></td>
                 </tr>
             <?php endforeach; ?>
             <?php if ($users === []): ?><tr><td colspan="7" class="muted">ไม่พบผู้ใช้</td></tr><?php endif; ?>

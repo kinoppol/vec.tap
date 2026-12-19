@@ -25,7 +25,7 @@ vec.tap is a timetabling system for Thai vocational colleges (ปวช./ปว�
 
 **AJAX convention:** the view scripts (`views/schedule.php`, `views/data.php`, `views/rms.php`, `assets/js/app.js`) send forms with `fetch(form.action, { headers: { Accept: "application/json" } })`. `wants_json()` only looks at the `Accept` header. A fetch without it gets an HTML redirect or error page back. Recent commits fixed exactly this bug. The schedule board sends back re-rendered HTML from `views/partials/schedule_board.php` (`schedule_board_json`).
 
-**Views:** `render('name', $data)` extracts `$data` into `views/name.php`, then wraps the output in `views/layouts/app.php`. `layout: 'blank'` skips the wrapper, which `print.php` uses. `app_shell()` in `app/Ui.php` builds the sidebar navigation. Escape output with `e()`.
+**Views:** `render('name', $data)` extracts `$data` into `views/name.php`, then wraps the output in `views/layouts/app.php`. `layout: 'blank'` skips the wrapper, which `print.php` uses. `app_shell()` in `app/Ui.php` builds the sidebar navigation. Escape output with `e()`. Pages must work on phones and tablets: at 980px and below the sidebar becomes a slide-in menu (`data-nav-toggle` in `assets/js/app.js`), and the responsive rules for 980px and 640px sit at the end of `assets/css/app.css`. Wide tables and the timetable scroll inside their own box, never the whole page.
 
 **Multi-tenancy:** almost every table has a `school_id`. `SchoolContext::id()` gives the current school. For a superadmin it is the school picked in the session, switched through `POST /school`. For everyone else it is the user's own `school_id`. Every `Repo` query takes `$schoolId` and filters on it. Keep this for new queries.
 

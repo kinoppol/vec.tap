@@ -195,3 +195,23 @@
         if (event.persisted) hide();
     });
 })();
+
+(() => {
+    const nav = document.getElementById("app-nav");
+    const toggle = document.querySelector("[data-nav-toggle]");
+    const backdrop = document.querySelector(".nav-backdrop");
+    if (!nav || !toggle) return;
+    const small = window.matchMedia("(max-width: 980px)");
+    const set = (open) => {
+        document.body.classList.toggle("nav-open", open);
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+        if (backdrop) backdrop.hidden = !open;
+        if (open) nav.querySelector("nav a.active, nav a")?.focus({ preventScroll: true });
+    };
+    toggle.addEventListener("click", () => set(!document.body.classList.contains("nav-open")));
+    document.querySelectorAll("[data-nav-close]").forEach((node) => node.addEventListener("click", () => set(false)));
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && document.body.classList.contains("nav-open")) { set(false); toggle.focus(); }
+    });
+    small.addEventListener("change", () => set(false));
+})();
