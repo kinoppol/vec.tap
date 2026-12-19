@@ -122,6 +122,14 @@ function dispatch(): void
         page_migrations_post();
         return;
     }
+    if ($path === '/update' && $method === 'GET') {
+        page_update();
+        return;
+    }
+    if ($path === '/update' && $method === 'POST') {
+        page_update_post();
+        return;
+    }
 
     http_response_code(404);
     if (!Auth::check()) {
@@ -1752,6 +1760,59 @@ function page_migrations_post(): void
         flash($exception->getMessage(), 'err');
     }
     redirect('/migrations');
+}
+
+function page_update(): void
+{
+    Auth::requireRole(['superadmin']);
+    $unavailable = SelfUpdate::unavailable();
+    $result = $_SESSION['self_update_result'] ?? null;
+    unset($_SESSION['self_update_result']);
+    render('update', [
+        'currentPage' => 'update',
+        'unavailable' => $unavailable,
+        'permission' => $unavailable === null ? SelfUpdate::permissionProblem() : null,
+        'status' => $unavailable === null ? SelfUpdate::status() : null,
+        'result' => is_array($result) ? $result : null,
+        'history' => SelfUpdate::history(),
+        'manual' => SelfUpdate::manualCommand(),
+    ]);
+}
+
+function page_update_post(): void
+{
+    $user = Auth::requireRole(['superadmin']);
+    $action = post_string('action') === 'run' ? 'run' : 'check';
+    $problem = SelfUpdate::unavailable() ?? SelfUpdate::permissionProblem();
+    if ($problem !== null) {
+        flash($problem, 'err');
+        redirect('/update');
+    }
+    @set_time_limit(300);
+    // ปล่อย session ระหว่างรอ git เพื่อไม่ให้แท็บอื่นของผู้ดูแลค้าง
+    session_write_close();
+    $migrations = [];
+    if ($action === 'check') {
+        $result = SelfUpdate::check();
+    } else {
+        $result = SelfUpdate::update();
+        if ($result['ok']) {
+            try {
+                $migrations = Migrator::run(Database::pdo());
+                if ($migrations !== []) {
+                    $result['message'] .= ' และปรับปรุงฐานข้อมูล ' . count($migrations) . ' รายการ';
+                }
+            } catch (Throwable $exception) {
+                $result['ok'] = false;
+                $result['message'] .= ' แต่ปรับปรุงฐานข้อมูลไม่สำเร็จ: ' . $exception->getMessage();
+            }
+        }
+    }
+    boot_session();
+    SelfUpdate::log($user, $action, $result, $migrations);
+    $_SESSION['self_update_result'] = ['action' => $action, 'at' => date('Y-m-d H:i:s'), 'migrations' => $migrations] + $result;
+    flash((string) $result['message'], $result['ok'] ? 'ok' : 'err');
+    redirect('/update');
 }
 
 function uploaded_rows(): array

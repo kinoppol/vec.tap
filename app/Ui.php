@@ -52,6 +52,7 @@ function app_shell(string $currentPage): array
     if ($user && $user['role'] === 'superadmin') {
         $system[] = $item('schools', 'สถานศึกษา', 'bi-buildings');
         $system[] = $item('migrations', 'ปรับปรุงฐานข้อมูล', 'bi-arrow-repeat');
+        $system[] = $item('update', 'อัปเดตระบบ', 'bi-cloud-arrow-down');
     }
 
     $prompts = match ($user['role'] ?? '') {
@@ -91,6 +92,7 @@ function app_shell(string $currentPage): array
             'ai' => 'ตั้งค่าผู้ช่วย AI',
             'schools' => 'สถานศึกษา',
             'migrations' => 'ปรับปรุงฐานข้อมูล',
+            'update' => 'อัปเดตระบบ',
         ][$currentPage] ?? '',
     ];
 }

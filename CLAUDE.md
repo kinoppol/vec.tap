@@ -45,6 +45,7 @@ vec.tap is a timetabling system for Thai vocational colleges (ปวช./ปว�
 - PHP 8.2+ and MariaDB 10+. `install.php` currently checks only for `PHP_VERSION_ID >= 80000`.
 - `install.php` must be safe to run more than once. It checks the required PHP extensions and that folders can be written, and it finishes with a form for the admin username and password.
 - Admins get a migrations menu for managing schema changes (`/migrations`, superadmin only).
+- **Self-update** (`/update`, superadmin only, `app/SelfUpdate.php`): runs `git fetch` + `reset --hard @{u}` through `proc_open` with a fixed argv (no shell), then `opcache_reset()` and pending migrations. History goes to `storage/logs/self-update.log` as JSON lines. It can be turned off with `'self_update' => false` in `config/config.php`, and `'git_binary'` sets the git path when Apache's PATH lacks git. Anything that must survive an update has to be gitignored.
 
 ## Repository rules (from `.cursor/rules/`)
 

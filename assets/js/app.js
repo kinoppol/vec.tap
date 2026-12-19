@@ -108,3 +108,90 @@
         mic.classList.add("on");
     });
 })();
+
+(() => {
+    let overlay = null;
+    let timer = null;
+    let stepTimer = null;
+
+    const build = () => {
+        overlay = document.createElement("div");
+        overlay.className = "busy-overlay";
+        overlay.hidden = true;
+        overlay.setAttribute("role", "alertdialog");
+        overlay.setAttribute("aria-live", "polite");
+        overlay.innerHTML =
+            '<div class="busy-box">' +
+            '<div class="busy-spin" aria-hidden="true"></div>' +
+            '<p class="busy-title"></p>' +
+            '<div class="busy-step"></div>' +
+            '<div class="busy-bar" aria-hidden="true"></div>' +
+            '<div class="busy-meta">ผ่านไป <span class="busy-time">0:00</span> นาที</div>' +
+            '<div class="busy-warn">กรุณาอย่าปิดหรือรีเฟรชหน้านี้จนกว่าจะเสร็จ</div>' +
+            "</div>";
+        document.body.appendChild(overlay);
+    };
+
+    const show = (form) => {
+        if (!overlay) build();
+        const steps = (form.dataset.busySteps || "กำลังดำเนินการ").split("|");
+        const stepEl = overlay.querySelector(".busy-step");
+        const timeEl = overlay.querySelector(".busy-time");
+        const warnEl = overlay.querySelector(".busy-warn");
+        overlay.querySelector(".busy-title").textContent = form.dataset.busyOverlay || "กำลังดำเนินการ";
+        warnEl.textContent = "กรุณาอย่าปิดหรือรีเฟรชหน้านี้จนกว่าจะเสร็จ";
+        stepEl.textContent = steps[0] + "…";
+        timeEl.textContent = "0:00";
+        overlay.hidden = false;
+        const start = Date.now();
+        let index = 0;
+        timer = setInterval(() => {
+            const seconds = Math.floor((Date.now() - start) / 1000);
+            timeEl.textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+            if (seconds === 90) warnEl.textContent = "ใช้เวลานานกว่าปกติ (เครือข่ายช้าหรือ migration ใหญ่) ระบบยังทำงานอยู่ กรุณารอ";
+            if (seconds === 320) warnEl.textContent = "เกินเวลาที่กำหนด หากหน้าไม่เปลี่ยนให้เปิดหน้าอัปเดตระบบใหม่เพื่อดูผลล่าสุด";
+        }, 1000);
+        // ขยับขั้นทุก ~6 วินาทีแล้วค้างที่ขั้นสุดท้าย
+        stepTimer = setInterval(() => {
+            if (index >= steps.length - 1) return;
+            index += 1;
+            stepEl.classList.add("is-fading");
+            setTimeout(() => {
+                stepEl.textContent = steps[index] + "…";
+                stepEl.classList.remove("is-fading");
+            }, 300);
+        }, 6000);
+        // ปิดปุ่มหลังเบราว์เซอร์ส่งฟอร์มแล้ว เพื่อกันกดซ้ำ
+        document.querySelectorAll("form[data-busy-overlay] button").forEach((button) => {
+            button.disabled = true;
+        });
+    };
+
+    const hide = () => {
+        clearInterval(timer);
+        clearInterval(stepTimer);
+        if (overlay) overlay.hidden = true;
+        document.querySelectorAll("form[data-busy-overlay] button").forEach((button) => {
+            button.disabled = false;
+        });
+    };
+
+    document.addEventListener("submit", (event) => {
+        const form = event.target.closest("form[data-confirm]");
+        if (form && !window.confirm(form.dataset.confirm || "ยืนยัน?")) {
+            event.preventDefault();
+        }
+    });
+
+    document.addEventListener("submit", (event) => {
+        const form = event.target.closest("form[data-busy-overlay]");
+        if (!form) return;
+        setTimeout(() => {
+            if (!event.defaultPrevented) show(form);
+        }, 0);
+    });
+
+    window.addEventListener("pageshow", (event) => {
+        if (event.persisted) hide();
+    });
+})();
