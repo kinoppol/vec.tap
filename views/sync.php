@@ -2,16 +2,10 @@
 $lastOk = $state['last_ok'] ?? null;
 ?>
 <?php if (!$configured): ?>
-<section class="card stack">
-    <div class="banner warn"><div>
-        <strong>ยังไม่ได้ตั้ง client_secret ของ RVC-ONE</strong>
-        <small>เพิ่มค่าใน config/config.php (หรือตั้ง env OA_CLIENT_SECRET) แล้วกลับมาหน้านี้ ผู้ดูแล RVC-ONE คัดลอก secret ได้จากหน้าแก้ไขแอป แท็บ «การเชื่อมต่อ SSO»</small>
-    </div></div>
-    <pre class="update-cmd">'oa' => [
-    'client_secret' => '…',
-    // ค่าอื่นมีค่าเริ่มต้นแล้ว: base_url, client_id, redirect_uri, school_id
-],</pre>
-</section>
+<div class="banner warn"><div>
+    <strong>ยังไม่ได้ตั้ง client_secret ของ RVC-ONE</strong>
+    <small>ใส่ค่าในฟอร์ม «client_secret» ด้านล่าง ก่อนตั้ง ครูและบุคลากรจะยังเข้าสู่ระบบและซิงค์ไม่ได้</small>
+</div></div>
 <?php endif; ?>
 
 <section class="card stack">
@@ -47,8 +41,30 @@ $lastOk = $state['last_ok'] ?? null;
 </section>
 <?php endif; ?>
 
-<section class="card stack">
-    <header class="card-head"><strong>ตั้งค่าการเชื่อมต่อ</strong></header>
+<section class="card stack" id="secret">
+    <header class="card-head">
+        <strong>ตั้งค่าการเชื่อมต่อ</strong>
+        <?php if ($configured): ?>
+            <form method="post" action="<?= e(url('/sync')) ?>" data-busy-overlay="กำลังทดสอบการเชื่อมต่อ RVC-ONE" data-busy-steps="ส่งคำขอทดสอบไปที่ RVC-ONE|ตรวจ client_id และ client_secret">
+                <?= Csrf::field() ?>
+                <input type="hidden" name="action" value="test">
+                <button class="btn" type="submit"><i class="bi bi-plug"></i> ทดสอบการเชื่อมต่อ</button>
+            </form>
+        <?php endif; ?>
+    </header>
+    <form method="post" action="<?= e(url('/sync')) ?>" class="secret-form" data-busy-overlay="กำลังบันทึกและทดสอบ client_secret" data-busy-steps="บันทึกลง config/config.php|ตรวจ client_id และ client_secret กับ RVC-ONE">
+        <?= Csrf::field() ?>
+        <input type="hidden" name="action" value="secret">
+        <label>client_secret
+            <input type="password" name="client_secret" required maxlength="255" autocomplete="off" spellcheck="false"
+                   placeholder="<?= $configured ? 'ตั้งไว้แล้ว ลงท้ายด้วย …' . e($secretHint) . ' (ใส่ค่าใหม่เพื่อเปลี่ยน)' : 'วาง client_secret จากหน้าแก้ไขแอปของ RVC-ONE' ?>">
+        </label>
+        <button class="btn btn-primary" type="submit"><?= $configured ? 'เปลี่ยน client_secret' : 'บันทึก client_secret' ?></button>
+    </form>
+    <p class="hint">
+        คัดลอกได้จากหน้าแก้ไขแอปของ RVC-ONE แท็บ «การเชื่อมต่อ SSO» ระบบเก็บไว้ใน config/config.php (ไม่อยู่ใน git) และไม่แสดงค่ากลับบนหน้าเว็บ หลังบันทึกจะทดสอบกับ RVC-ONE ให้ทันที
+        <?php if ($secretSource === 'env'): ?><br>ตอนนี้ใช้ค่าจาก env OA_CLIENT_SECRET ถ้าบันทึกที่นี่ ค่าใน config จะถูกใช้แทน<?php endif; ?>
+    </p>
     <dl class="update-meta">
         <dt>client_id</dt><dd><code><?= e($settings['client_id']) ?></code></dd>
         <dt>RVC-ONE</dt><dd><code><?= e($settings['base_url']) ?></code></dd>

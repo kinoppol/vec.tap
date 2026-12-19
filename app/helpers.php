@@ -66,11 +66,11 @@ function lock_path(): string
     return app_root() . '/storage/installed.lock';
 }
 
-function config(): ?array
+function config(bool $reload = false): ?array
 {
     static $loaded = false;
     static $value = null;
-    if ($loaded) {
+    if ($loaded && !$reload) {
         return $value;
     }
     $loaded = true;
@@ -225,4 +225,40 @@ function wants_json(): bool
 {
     $accept = (string) ($_SERVER['HTTP_ACCEPT'] ?? '');
     return str_contains($accept, 'application/json');
+}
+
+/**
+ * เขียนค่าลง config/config.php โดยคงค่าอื่นไว้ (merge ทีละคีย์บนสุด, คีย์ที่เป็น array จะ merge ชั้นเดียว)
+ * เขียนไฟล์ชั่วคราวแล้ว rename เพื่อไม่ให้ไฟล์เสียครึ่งทาง
+ */
+function config_save(array $values): void
+{
+    $path = config_path();
+    $current = is_file($path) ? require $path : [];
+    if (!is_array($current)) {
+        throw new RuntimeException('อ่านไฟล์ config/config.php ไม่ได้');
+    }
+    foreach ($values as $key => $value) {
+        if (is_array($value) && is_array($current[$key] ?? null)) {
+            $current[$key] = array_merge($current[$key], $value);
+        } else {
+            $current[$key] = $value;
+        }
+    }
+    $content = "<?php\ndeclare(strict_types=1);\n\nreturn " . var_export($current, true) . ";\n";
+    $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (@file_put_contents($tmp, $content, LOCK_EX) === false) {
+        throw new RuntimeException('เขียนไฟล์ config/config.php ไม่ได้ ตรวจสิทธิ์เขียนโฟลเดอร์ config/ ของบัญชีที่รันเว็บ');
+    }
+    if (PHP_OS_FAMILY !== 'Windows') {
+        @chmod($tmp, 0600);
+    }
+    if (!@rename($tmp, $path)) {
+        @unlink($tmp);
+        throw new RuntimeException('บันทึกไฟล์ config/config.php ไม่ได้');
+    }
+    if (function_exists('opcache_invalidate')) {
+        @opcache_invalidate($path, true);
+    }
+    config(true);
 }

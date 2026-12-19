@@ -28,6 +28,43 @@ final class RvcOne
         return $settings;
     }
 
+    /** secret มาจากไหน: 'config', 'env' หรือ '' เมื่อยังไม่ได้ตั้ง */
+    public static function secretSource(): string
+    {
+        $config = config() ?? [];
+        if ((string) ($config['oa']['client_secret'] ?? '') !== '') {
+            return 'config';
+        }
+        return (string) (getenv('OA_CLIENT_SECRET') ?: '') !== '' ? 'env' : '';
+    }
+
+    public static function saveSecret(string $secret): void
+    {
+        $secret = trim($secret);
+        if ($secret === '' || strlen($secret) > 255 || preg_match('/\s/', $secret) === 1) {
+            throw new RuntimeException('client_secret ต้องไม่ว่าง ไม่มีช่องว่าง และยาวไม่เกิน 255 ตัวอักษร');
+        }
+        config_save(['oa' => ['client_secret' => $secret]]);
+    }
+
+    /**
+     * ตรวจ client_id/secret โดยส่งโทเคนปลอมไปที่ verify_token
+     * RVC-ONE ตรวจตัวแอปก่อนโทเคน: invalid_client = secret ผิด, โทเคนไม่ถูกต้อง = secret ใช้ได้
+     */
+    public static function checkCredentials(): array
+    {
+        if (!self::configured()) {
+            return ['ok' => false, 'message' => 'ยังไม่ได้ตั้ง client_secret'];
+        }
+        $result = self::verifyToken('0_0', str_repeat('0', 64));
+        return match ($result['error']) {
+            'invalid or expired token', 'token not issued to this client' => ['ok' => true, 'message' => 'เชื่อมต่อ RVC-ONE ได้ client_id และ client_secret ถูกต้อง'],
+            'invalid_client' => ['ok' => false, 'message' => 'RVC-ONE ไม่รับ client_secret นี้ (invalid_client) ตรวจว่าคัดลอกครบ หรือแอปยังเปิดใช้งานอยู่'],
+            'unreachable' => ['ok' => false, 'message' => 'บันทึกแล้ว แต่เชื่อมต่อ RVC-ONE ไม่ได้ในขณะนี้ จึงยังตรวจ secret ไม่ได้'],
+            default => ['ok' => false, 'message' => 'RVC-ONE ตอบกลับแบบที่ไม่รู้จัก (' . $result['error'] . ') ยังยืนยันไม่ได้ว่า secret ถูกต้อง'],
+        };
+    }
+
     public static function configured(): bool
     {
         $settings = self::settings();

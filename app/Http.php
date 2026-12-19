@@ -1798,6 +1798,8 @@ function page_sync(): void
     render('sync', [
         'currentPage' => 'sync',
         'configured' => RvcOne::configured(),
+        'secretSource' => RvcOne::secretSource(),
+        'secretHint' => RvcOne::configured() ? Crypto::hint($settings['client_secret']) : '',
         'settings' => ['client_id' => $settings['client_id'], 'base_url' => $settings['base_url'], 'redirect_uri' => $settings['redirect_uri'], 'school_id' => $settings['school_id']],
         'school' => SchoolContext::exists($settings['school_id']) ? Repo::schoolName($settings['school_id']) : null,
         'startUrl' => RvcOne::startUrl(),
@@ -1811,7 +1813,22 @@ function page_sync(): void
 function page_sync_post(): void
 {
     Auth::requireRole(['superadmin']);
-    $full = post_string('action') === 'full';
+    $action = post_string('action');
+    if ($action === 'secret' || $action === 'test') {
+        try {
+            if ($action === 'secret') {
+                RvcOne::saveSecret((string) ($_POST['client_secret'] ?? ''));
+                app_log('RVC-ONE client_secret updated by user ' . Auth::id());
+            }
+            $check = RvcOne::checkCredentials();
+            $prefix = $action === 'secret' ? 'บันทึก client_secret แล้ว · ' : '';
+            flash($prefix . $check['message'], $check['ok'] ? 'ok' : 'err');
+        } catch (RuntimeException $exception) {
+            flash($exception->getMessage(), 'err');
+        }
+        redirect('/sync');
+    }
+    $full = $action === 'full';
     @set_time_limit(1800);
     session_write_close();
     $result = UserSync::run($full, 'web');
