@@ -516,3 +516,11 @@ details pre { white-space: pre-wrap; background: #FDFBFD; padding: 10px; border-
 .mode-option.is-disabled { opacity: .55; cursor: not-allowed; }
 .mode-option input { margin-top: 4px; }
 .update-meta select { border: 1px solid #E2D8E4; border-radius: 8px; padding: 6px 8px; background: #fff; }
+.user-add select[name=teacher_id] { flex: 1 1 320px; max-width: 100%; }
+.user-filter { margin: 0 0 8px; }
+.user-filter input[name=q] { flex: 1 1 220px; }
+.users-table td { vertical-align: middle; }
+.users-table td small { display: block; }
+.users-table select, .users-table .oa-input { border: 1px solid #E2D8E4; border-radius: 8px; padding: 6px 8px; background: #fff; }
+.users-table .oa-input { width: 130px; }
+.user-add-card { margin-bottom: 16px; }

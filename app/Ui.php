@@ -46,6 +46,9 @@ function app_shell(string $currentPage): array
         $item('data', 'ข้อมูลพื้นฐาน', 'bi-database'),
     ];
     $system[] = $item('ai', 'ตั้งค่าผู้ช่วย AI', 'bi-cpu');
+    if ($user && in_array($user['role'], ['superadmin', 'school_admin'], true)) {
+        $system[] = $item('users', 'จัดการผู้ใช้', 'bi-person-gear');
+    }
     if ($user && $user['role'] === 'superadmin') {
         $system[] = $item('sync', 'ซิงค์ผู้ใช้ RVC-ONE', 'bi-people');
         $system[] = $item('schools', 'สถานศึกษา', 'bi-buildings');
@@ -87,6 +90,7 @@ function app_shell(string $currentPage): array
             'skills' => 'วิเคราะห์ทักษะครูและแบ่งรายวิชา',
             'data' => 'ข้อมูลพื้นฐาน',
             'sync' => 'ซิงค์ผู้ใช้ RVC-ONE',
+            'users' => 'จัดการผู้ใช้',
             'ai' => 'ตั้งค่าผู้ช่วย AI',
             'schools' => 'สถานศึกษา',
             'migrations' => 'ปรับปรุงฐานข้อมูล',

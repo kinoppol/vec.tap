@@ -103,6 +103,14 @@ function dispatch(): void
         page_print();
         return;
     }
+    if ($path === '/users' && $method === 'GET') {
+        page_users();
+        return;
+    }
+    if ($path === '/users' && $method === 'POST') {
+        page_users_post();
+        return;
+    }
     if ($path === '/sync' && $method === 'GET') {
         page_sync();
         return;
@@ -1705,18 +1713,6 @@ function page_schools_post(): void
             $id = create_school(Database::pdo(), $name);
             SchoolContext::switchTo($id);
             flash('เพิ่มสถานศึกษาและค่าเริ่มต้นของ AI แยกจากแห่งอื่นแล้ว');
-        } elseif ($action === 'user_update') {
-            $userId = (int) post_string('user_id');
-            $role = post_string('role');
-            if (!in_array($role, ['school_admin', 'scheduler', 'teacher'], true)) {
-                throw new RuntimeException('บทบาทไม่ถูกต้อง');
-            }
-            $oaText = post_string('oa_user_id');
-            if ($oaText !== '' && preg_match('/^\d{1,10}$/', $oaText) !== 1) {
-                throw new RuntimeException('รหัสผู้ใช้ RVC-ONE ต้องเป็นตัวเลข');
-            }
-            Repo::updateUserAccess($userId, $role, $oaText === '' ? null : (int) $oaText, post_string('is_active') === '1');
-            flash('บันทึกสิทธิ์ผู้ใช้แล้ว');
         }
     } catch (Throwable $exception) {
         $message = $exception instanceof PDOException ? 'บันทึกไม่สำเร็จ ชื่อผู้ใช้อาจซ้ำ' : $exception->getMessage();
@@ -1804,6 +1800,68 @@ function page_update_post(): void
     $_SESSION['self_update_result'] = ['action' => $action, 'at' => date('Y-m-d H:i:s'), 'migrations' => $migrations] + $result;
     flash((string) $result['message'], $result['ok'] ? 'ok' : 'err');
     redirect('/update');
+}
+
+function page_users(): void
+{
+    $actor = Auth::requireRole(UserAdmin::MANAGERS);
+    $isSuper = $actor['role'] === 'superadmin';
+    $schoolId = $isSuper ? (int) ($_GET['school'] ?? 0) : (int) $actor['school_id'];
+    $addSchool = $isSuper ? ($schoolId > 0 ? $schoolId : SchoolContext::id()) : (int) $actor['school_id'];
+    render('users', [
+        'currentPage' => 'users',
+        'actor' => $actor,
+        'isSuper' => $isSuper,
+        'schools' => $isSuper ? Repo::schools() : [],
+        'schoolFilter' => $schoolId,
+        'roleFilter' => (string) ($_GET['role'] ?? ''),
+        'query' => trim((string) ($_GET['q'] ?? '')),
+        'users' => UserAdmin::users($actor, $schoolId, (string) ($_GET['role'] ?? ''), trim((string) ($_GET['q'] ?? ''))),
+        'roles' => UserAdmin::assignableRoles($actor),
+        'addSchool' => $addSchool,
+        'addSchoolName' => $addSchool > 0 ? Repo::schoolName($addSchool) : null,
+        'people' => $addSchool > 0 ? UserAdmin::peopleWithoutAccount($addSchool) : [],
+        'passwordLogin' => Auth::loginMode() !== Auth::MODE_SSO_ONLY,
+    ]);
+}
+
+function page_users_post(): void
+{
+    $actor = Auth::requireRole(UserAdmin::MANAGERS);
+    $back = post_string('back');
+    $back = preg_match('#^/users(\?[A-Za-z0-9_=&%.+-]*)?$#', $back) === 1 ? $back : '/users';
+    try {
+        $action = post_string('action');
+        if ($action === 'update') {
+            $oaText = post_string('oa_user_id');
+            if ($oaText !== '' && preg_match('/^\d{1,10}$/', $oaText) !== 1) {
+                throw new RuntimeException('รหัสผู้ใช้ RVC-ONE ต้องเป็นตัวเลข');
+            }
+            UserAdmin::update(
+                $actor,
+                (int) post_string('user_id'),
+                post_string('role'),
+                $oaText === '' ? null : (int) $oaText,
+                post_string('is_active') === '1',
+                (string) ($_POST['password'] ?? '')
+            );
+            flash('บันทึกบัญชีผู้ใช้แล้ว');
+        } elseif ($action === 'create') {
+            UserAdmin::createFromPerson(
+                $actor,
+                (int) post_string('school_id'),
+                (int) post_string('teacher_id'),
+                post_string('role'),
+                (string) ($_POST['password'] ?? '')
+            );
+            flash('เพิ่มบัญชีแล้ว เมื่อบุคคลนี้เข้าผ่าน RVC-ONE จะได้บทบาทที่มอบไว้');
+        } else {
+            throw new RuntimeException('คำสั่งไม่ถูกต้อง');
+        }
+    } catch (RuntimeException $exception) {
+        flash($exception->getMessage(), 'err');
+    }
+    redirect($back);
 }
 
 function page_sync(): void
