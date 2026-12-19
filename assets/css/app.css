@@ -516,7 +516,6 @@ details pre { white-space: pre-wrap; background: #FDFBFD; padding: 10px; border-
 .mode-option.is-disabled { opacity: .55; cursor: not-allowed; }
 .mode-option input { margin-top: 4px; }
 .update-meta select { border: 1px solid #E2D8E4; border-radius: 8px; padding: 6px 8px; background: #fff; }
-.user-add select[name=teacher_id] { flex: 1 1 320px; max-width: 100%; }
 .user-filter { margin: 0 0 8px; }
 .user-filter input[name=q] { flex: 1 1 220px; }
 .users-table td { vertical-align: middle; }
@@ -524,3 +523,10 @@ details pre { white-space: pre-wrap; background: #FDFBFD; padding: 10px; border-
 .users-table select, .users-table .oa-input { border: 1px solid #E2D8E4; border-radius: 8px; padding: 6px 8px; background: #fff; }
 .users-table .oa-input { width: 130px; }
 .user-add-card { margin-bottom: 16px; }
+.person-picker { position: relative; flex: 1 1 320px; max-width: 100%; }
+.person-picker .person-search { width: 100%; }
+.person-options { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); max-height: 300px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; background: #fff; border: 1px solid #E2D8E4; border-radius: 10px; box-shadow: 0 10px 24px rgba(40, 20, 50, .12); }
+.person-options li { padding: 7px 10px; border-radius: 7px; cursor: pointer; }
+.person-options li small { color: #8A7F8E; margin-left: 4px; }
+.person-options li.active, .person-options li[data-id]:hover { background: #FBE7F1; }
+.person-options .person-empty { color: #8A7F8E; cursor: default; }

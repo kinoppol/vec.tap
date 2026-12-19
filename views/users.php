@@ -15,12 +15,17 @@ $back = '/users' . ($backQuery !== '' ? '?' . $backQuery : '');
             <input type="hidden" name="action" value="create">
             <input type="hidden" name="back" value="<?= e($back) ?>">
             <input type="hidden" name="school_id" value="<?= (int) $addSchool ?>">
-            <select name="teacher_id" required aria-label="ครูหรือบุคลากร">
-                <option value="" selected disabled>เลือกครูหรือบุคลากร (<?= count($people) ?> คน)</option>
-                <?php foreach ($people as $person): ?>
-                    <option value="<?= (int) $person['id'] ?>"><?= e((string) $person['name']) ?><?= $person['oa_position'] ? ' · ' . e((string) $person['oa_position']) : '' ?><?= $person['oa_user_id'] === null ? ' (ยังไม่เชื่อม RVC-ONE)' : '' ?></option>
-                <?php endforeach; ?>
-            </select>
+            <div class="person-picker" data-person-picker>
+                <input type="hidden" name="teacher_id" value="">
+                <input type="text" class="person-search" placeholder="พิมพ์ชื่อครูหรือบุคลากรเพื่อค้นหา (<?= count($people) ?> คน)" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="person-options" aria-autocomplete="list" aria-label="ครูหรือบุคลากร">
+                <ul class="person-options" id="person-options" role="listbox" hidden>
+                    <?php foreach ($people as $person): ?>
+                        <?php $label = (string) $person['name']; $detail = trim(((string) ($person['oa_position'] ?? '')) . ($person['oa_user_id'] === null ? ' (ยังไม่เชื่อม RVC-ONE)' : '')); ?>
+                        <li role="option" data-id="<?= (int) $person['id'] ?>" data-label="<?= e($label) ?>"><?= e($label) ?><?php if ($detail !== ''): ?> <small><?= e($detail) ?></small><?php endif; ?></li>
+                    <?php endforeach; ?>
+                    <li class="person-empty" hidden>ไม่พบรายชื่อที่ตรงกัน</li>
+                </ul>
+            </div>
             <select name="role" aria-label="บทบาท">
                 <?php foreach ($roles as $role): ?>
                     <option value="<?= e($role) ?>" <?= $role === 'school_admin' ? 'selected' : '' ?>><?= e(role_label($role)) ?></option>
@@ -100,3 +105,64 @@ $back = '/users' . ($backQuery !== '' ? '?' . $backQuery : '');
         </table>
     </div>
 </section>
+<script>
+document.querySelectorAll("[data-person-picker]").forEach((picker) => {
+    const form = picker.closest("form");
+    const hidden = picker.querySelector('input[name="teacher_id"]');
+    const input = picker.querySelector(".person-search");
+    const list = picker.querySelector(".person-options");
+    const items = [...list.querySelectorAll("li[data-id]")];
+    const empty = list.querySelector(".person-empty");
+    let active = -1;
+    const norm = (text) => text.toLowerCase().replace(/\s+/g, " ").trim();
+    items.forEach((li) => { li.dataset.search = norm(li.textContent); });
+    const visible = () => items.filter((li) => !li.hidden);
+    const open = (show) => { list.hidden = !show; input.setAttribute("aria-expanded", show ? "true" : "false"); };
+    const highlight = (index) => {
+        const shown = visible();
+        items.forEach((li) => li.classList.remove("active"));
+        active = shown.length ? Math.max(0, Math.min(index, shown.length - 1)) : -1;
+        if (active >= 0) { shown[active].classList.add("active"); shown[active].scrollIntoView({ block: "nearest" }); }
+    };
+    const filter = () => {
+        const words = norm(input.value).split(" ").filter(Boolean);
+        items.forEach((li) => { li.hidden = !words.every((w) => li.dataset.search.includes(w)); });
+        empty.hidden = visible().length > 0;
+        open(true);
+        highlight(0);
+    };
+    const choose = (li) => {
+        hidden.value = li.dataset.id;
+        input.value = li.dataset.label;
+        input.setCustomValidity("");
+        open(false);
+    };
+    input.addEventListener("input", () => { hidden.value = ""; filter(); });
+    input.addEventListener("focus", filter);
+    input.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            if (list.hidden) { filter(); return; }
+            highlight(active + (event.key === "ArrowDown" ? 1 : -1));
+        } else if (event.key === "Enter" && !list.hidden) {
+            event.preventDefault();
+            const li = visible()[active];
+            if (li) choose(li);
+        } else if (event.key === "Escape") {
+            open(false);
+        }
+    });
+    list.addEventListener("mousedown", (event) => {
+        const li = event.target.closest("li[data-id]");
+        if (li) { event.preventDefault(); choose(li); }
+    });
+    input.addEventListener("blur", () => open(false));
+    form.addEventListener("submit", (event) => {
+        if (hidden.value === "") {
+            event.preventDefault();
+            input.setCustomValidity("เลือกครูหรือบุคลากรจากรายการก่อน");
+            input.reportValidity();
+        }
+    });
+});
+</script>
