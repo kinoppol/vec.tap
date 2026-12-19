@@ -41,6 +41,34 @@ $lastOk = $state['last_ok'] ?? null;
 </section>
 <?php endif; ?>
 
+<section class="card stack" id="login-mode">
+    <header class="card-head"><strong>วิธีเข้าสู่ระบบ</strong></header>
+    <?php if (!$ssoReady): ?>
+        <div class="banner warn"><div>
+            <strong>ยังเลือก «SSO เท่านั้น» ไม่ได้</strong>
+            <small><?= $configured ? 'ซิงค์ผู้ใช้จาก RVC-ONE ให้สำเร็จอย่างน้อยหนึ่งรอบก่อน' : 'ตั้ง client_secret แล้วซิงค์ผู้ใช้จาก RVC-ONE ให้สำเร็จอย่างน้อยหนึ่งรอบก่อน' ?></small>
+        </div></div>
+    <?php elseif ($modeSetting === Auth::MODE_SSO_ONLY && $mode !== Auth::MODE_SSO_ONLY): ?>
+        <div class="banner warn">ตั้งไว้เป็น SSO เท่านั้น แต่ตอนนี้ SSO ยังไม่พร้อม ระบบจึงเปิดให้เข้าด้วยรหัสผ่านไปก่อน</div>
+    <?php endif; ?>
+    <form method="post" action="<?= e(url('/sync')) ?>" class="stack">
+        <?= Csrf::field() ?>
+        <input type="hidden" name="action" value="login_mode">
+        <div class="mode-options">
+            <label class="mode-option">
+                <input type="radio" name="login_mode" value="<?= e(Auth::MODE_BOTH) ?>" <?= $modeSetting === Auth::MODE_BOTH ? 'checked' : '' ?>>
+                <span><strong>SSO และชื่อผู้ใช้กับรหัสผ่าน</strong><small>หน้าเข้าสู่ระบบมีทั้งปุ่ม RVC-ONE และฟอร์มรหัสผ่าน ผู้ใช้ที่มีรหัสผ่านในระบบนี้เข้าได้ทั้งสองทาง</small></span>
+            </label>
+            <label class="mode-option <?= $ssoReady ? '' : 'is-disabled' ?>">
+                <input type="radio" name="login_mode" value="<?= e(Auth::MODE_SSO_ONLY) ?>" <?= $modeSetting === Auth::MODE_SSO_ONLY ? 'checked' : '' ?> <?= $ssoReady ? '' : 'disabled' ?>>
+                <span><strong>SSO เท่านั้น</strong><small>ทุกคนเข้าผ่าน RVC-ONE ยกเว้นผู้ดูแลระบบสูงสุดที่เข้าด้วยรหัสผ่านได้จากลิงก์สำรอง</small></span>
+            </label>
+        </div>
+        <button class="btn btn-primary" type="submit" style="align-self:flex-start">บันทึกวิธีเข้าสู่ระบบ</button>
+    </form>
+    <p class="hint">ลิงก์สำรองสำหรับผู้ดูแลระบบสูงสุดเมื่อ RVC-ONE มีปัญหา: <code><?= e($adminLoginUrl) ?></code> (มีลิงก์นี้ที่ท้ายหน้าเข้าสู่ระบบด้วย)</p>
+</section>
+
 <section class="card stack" id="secret">
     <header class="card-head">
         <strong>ตั้งค่าการเชื่อมต่อ</strong>

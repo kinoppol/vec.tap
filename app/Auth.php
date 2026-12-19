@@ -27,13 +27,57 @@ final class Auth
         return (int) $pdo->lastInsertId();
     }
 
-    /** รหัสผ่านใช้ได้เฉพาะผู้ดูแลระบบสูงสุด (ทางสำรองเมื่อ RVC-ONE ใช้ไม่ได้) ผู้ใช้อื่นเข้าผ่าน RVC-ONE */
-    public static function attempt(string $username, string $password): bool
+    public const MODE_BOTH = 'sso_password';
+    public const MODE_SSO_ONLY = 'sso_only';
+
+    /** SSO พร้อมใช้เมื่อตั้ง secret แล้วและซิงค์ผู้ใช้จาก RVC-ONE ครบอย่างน้อยหนึ่งรอบ */
+    public static function ssoReady(): bool
     {
-        $statement = Database::pdo()->prepare('SELECT * FROM users WHERE username = :username AND role = \'superadmin\' LIMIT 1');
+        if (!RvcOne::configured()) {
+            return false;
+        }
+        $state = UserSync::state(RvcOne::schoolId());
+        return $state !== null && !empty($state['since_time']);
+    }
+
+    /** ค่าที่ผู้ดูแลเลือกไว้ใน config */
+    public static function loginModeSetting(): string
+    {
+        $mode = (string) ((config() ?? [])['login_mode'] ?? self::MODE_BOTH);
+        return $mode === self::MODE_SSO_ONLY ? self::MODE_SSO_ONLY : self::MODE_BOTH;
+    }
+
+    /** โหมดที่ใช้จริง: SSO เท่านั้นได้ต่อเมื่อ SSO พร้อมใช้ ไม่อย่างนั้นเปิดรหัสผ่านไว้ให้ทุกคนเข้าได้ */
+    public static function loginMode(): string
+    {
+        return self::loginModeSetting() === self::MODE_SSO_ONLY && self::ssoReady() ? self::MODE_SSO_ONLY : self::MODE_BOTH;
+    }
+
+    public static function setLoginMode(string $mode): void
+    {
+        if (!in_array($mode, [self::MODE_BOTH, self::MODE_SSO_ONLY], true)) {
+            throw new RuntimeException('วิธีเข้าสู่ระบบไม่ถูกต้อง');
+        }
+        if ($mode === self::MODE_SSO_ONLY && !self::ssoReady()) {
+            throw new RuntimeException('ตั้งเป็น SSO เท่านั้นได้หลังตั้ง client_secret และซิงค์ผู้ใช้จาก RVC-ONE สำเร็จอย่างน้อยหนึ่งรอบ');
+        }
+        config_save(['login_mode' => $mode]);
+    }
+
+    /**
+     * เข้าด้วยชื่อผู้ใช้และรหัสผ่าน
+     * $adminOnly = true (ลิงก์ผู้ดูแลระบบ) หรือโหมด SSO เท่านั้น: รับเฉพาะผู้ดูแลระบบสูงสุด
+     */
+    public static function attempt(string $username, string $password, bool $adminOnly = false): bool
+    {
+        $adminOnly = $adminOnly || self::loginMode() === self::MODE_SSO_ONLY;
+        $statement = Database::pdo()->prepare('SELECT * FROM users WHERE username = :username LIMIT 1');
         $statement->execute(['username' => $username]);
         $user = $statement->fetch();
         if (!$user || !password_verify($password, (string) $user['password_hash']) || (int) ($user['is_active'] ?? 1) !== 1) {
+            return false;
+        }
+        if ($adminOnly && $user['role'] !== 'superadmin') {
             return false;
         }
         self::start($user);

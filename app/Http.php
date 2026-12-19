@@ -19,6 +19,10 @@ function dispatch(): void
         page_login();
         return;
     }
+    if ($path === '/login/admin' && $method === 'GET') {
+        page_login(true);
+        return;
+    }
     if ($path === '/login' && $method === 'POST') {
         page_login_post();
         return;
@@ -171,18 +175,27 @@ function page_landing(): void
     ], 'blank');
 }
 
-function page_login(): void
+function login_view_data(bool $adminForm): array
+{
+    return [
+        'ssoReady' => RvcOne::configured(),
+        'mode' => Auth::loginMode(),
+        'adminForm' => $adminForm,
+    ];
+}
+
+function page_login(bool $adminForm = false): void
 {
     if (Auth::check()) {
         redirect('/dashboard');
     }
-    render('login', ['error' => flash(), 'ssoReady' => RvcOne::configured()], 'blank');
+    render('login', ['error' => flash()] + login_view_data($adminForm), 'blank');
 }
 
 function login_failure(int $status, string $message): never
 {
     http_response_code($status);
-    render('login', ['error' => ['type' => 'err', 'text' => $message], 'ssoReady' => RvcOne::configured()], 'blank');
+    render('login', ['error' => ['type' => 'err', 'text' => $message]] + login_view_data(false), 'blank');
     exit;
 }
 
@@ -260,9 +273,13 @@ function page_login_post(): void
 {
     $username = post_string('username');
     $password = (string) ($_POST['password'] ?? '');
-    if (!Auth::attempt($username, $password)) {
-        flash('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง (รหัสผ่านใช้ได้เฉพาะผู้ดูแลระบบสูงสุด ผู้ใช้อื่นเข้าผ่าน RVC-ONE)', 'err');
-        redirect('/login');
+    $adminOnly = post_string('admin') === '1';
+    if (!Auth::attempt($username, $password, $adminOnly)) {
+        $adminOnly = $adminOnly || Auth::loginMode() === Auth::MODE_SSO_ONLY;
+        flash($adminOnly
+            ? 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง หรือบัญชีนี้ไม่ใช่ผู้ดูแลระบบสูงสุด (ผู้ใช้อื่นเข้าผ่าน RVC-ONE)'
+            : 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง', 'err');
+        redirect($adminOnly ? '/login/admin' : '/login');
     }
     redirect('/dashboard');
 }
@@ -1799,6 +1816,10 @@ function page_sync(): void
         'currentPage' => 'sync',
         'configured' => RvcOne::configured(),
         'secretSource' => RvcOne::secretSource(),
+        'ssoReady' => Auth::ssoReady(),
+        'modeSetting' => Auth::loginModeSetting(),
+        'mode' => Auth::loginMode(),
+        'adminLoginUrl' => url('/login/admin'),
         'secretHint' => RvcOne::configured() ? Crypto::hint($settings['client_secret']) : '',
         'settings' => ['client_id' => $settings['client_id'], 'base_url' => $settings['base_url'], 'redirect_uri' => $settings['redirect_uri'], 'school_id' => $settings['school_id']],
         'school' => SchoolContext::exists($settings['school_id']) ? Repo::schoolName($settings['school_id']) : null,
@@ -1814,6 +1835,18 @@ function page_sync_post(): void
 {
     Auth::requireRole(['superadmin']);
     $action = post_string('action');
+    if ($action === 'login_mode') {
+        try {
+            $mode = post_string('login_mode');
+            Auth::setLoginMode($mode);
+            flash($mode === Auth::MODE_SSO_ONLY
+                ? 'ตั้งเป็นเข้าสู่ระบบผ่าน SSO เท่านั้นแล้ว ผู้ดูแลระบบสูงสุดยังเข้าด้วยรหัสผ่านได้ที่ลิงก์สำรอง'
+                : 'ตั้งเป็นเข้าสู่ระบบได้ทั้ง SSO และชื่อผู้ใช้กับรหัสผ่านแล้ว');
+        } catch (RuntimeException $exception) {
+            flash($exception->getMessage(), 'err');
+        }
+        redirect('/sync#login-mode');
+    }
     if ($action === 'secret' || $action === 'test') {
         try {
             if ($action === 'secret') {
