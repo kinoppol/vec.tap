@@ -1,0 +1,52 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+vec.tap is a timetabling system for Thai vocational colleges (ปวช./ปวส.). It is plain PHP 8 with no framework, no Composer, no build step and no test suite. The UI text, flash messages and exception messages are in Thai, so keep new user-facing strings in Thai.
+
+`README.md` is a leftover handoff note from a Claude Design export. Its file paths (`untitled/project/...`) do not exist. The original HTML prototype is `project/ระบบจัดตารางเรียนอาชีวศึกษา.dc.html`, with `project/support.js` beside it. Use it only as a visual reference. The real app is under `app/`, `views/` and `assets/`.
+
+## Running it
+
+- **Local (Windows, XAMPP):** Apache serves the repo at `http://localhost/vec.tap/`. The root `.htaccess` sends every request to `index.php` and blocks `app/`, `config/`, `database/` and `storage/`. `base_path()`/`url()` in `app/helpers.php` handle the subfolder prefix, so always build links with `url('/path')`.
+- **First run:** if `storage/installed.lock` is missing, every request redirects to `install.php`. The installer writes `config/config.php` (DB settings and the `app_key` used by `Crypto` to encrypt AI keys), runs migrations, can seed 3 sample schools (`database/seed.php`), and creates the superadmin. `config/config.php` and the lock file are gitignored.
+- **Linux sandbox:** `scripts/install.sh` copies the helpers to `/opt/vec-tap`. `scripts/start.sh` starts MariaDB, then runs `scripts/provision.php`, which creates the DB and user, migrates, seeds, and writes the config. Credentials go in `/opt/vec-tap/secrets.env`. `scripts/router.php` is the router for `php -S` and copies the `.htaccess` rules.
+- **Syntax check (the only check there is):** `C:/xampp/php/php.exe -l app/Http.php`. Check every PHP file you touch.
+- The database must be MariaDB 10+. `Database::assertMariaDb` refuses MySQL. Migrations use window functions and MariaDB SQL.
+
+## Architecture
+
+**Request flow:** `index.php` → `app/bootstrap.php` (requires every class, starts the session, sets security headers and a global exception handler that returns JSON or HTML) → `dispatch()` in `app/Http.php`. Routing is one long `if ($path === ... && $method === ...)` chain. Each route calls a `page_*()` function in the same file. Every POST runs `Csrf::check()` first. Add a route by adding a branch there and a `page_*` function.
+
+**POST handlers are action multiplexers.** A page such as `/schedule`, `/data` or `/rms` has one POST handler that reads `post_string('action')`. Some actions pack their arguments with colons, for example `move:entryId:day:start:len`, split by `explode(':')`. Each handler ends with `flash(...)` and `redirect(...)`. When `wants_json()` is true, it returns JSON instead.
+
+**AJAX convention:** the view scripts (`views/schedule.php`, `views/data.php`, `views/rms.php`, `assets/js/app.js`) send forms with `fetch(form.action, { headers: { Accept: "application/json" } })`. `wants_json()` only looks at the `Accept` header. A fetch without it gets an HTML redirect or error page back. Recent commits fixed exactly this bug. The schedule board sends back re-rendered HTML from `views/partials/schedule_board.php` (`schedule_board_json`).
+
+**Views:** `render('name', $data)` extracts `$data` into `views/name.php`, then wraps the output in `views/layouts/app.php`. `layout: 'blank'` skips the wrapper, which `print.php` uses. `app_shell()` in `app/Ui.php` builds the sidebar navigation. Escape output with `e()`.
+
+**Multi-tenancy:** almost every table has a `school_id`. `SchoolContext::id()` gives the current school. For a superadmin it is the school picked in the session, switched through `POST /school`. For everyone else it is the user's own `school_id`. Every `Repo` query takes `$schoolId` and filters on it. Keep this for new queries.
+
+**Roles:** `superadmin`, `school_admin`, `scheduler`, `teacher`. The checks are `Auth::requireUser()` and `Auth::requireRole([...])`. Timetable permissions live in `ScheduleActions`. Admins and schedulers can edit any group. A teacher can edit only the groups assigned to them as group scheduler (migration 011, `Repo::schedulerGroupIds`).
+
+**Key classes (all `final` with static methods):**
+- `Repo`: almost all SQL, using PDO prepared statements through `Database::pdo()`.
+- `ScheduleEngine`: pure timetable logic with no DB access. It covers placement checks, auto-run, lunch locking by level, period limits (`LAST_PERIOD` = 12, with each school setting its own `max_period`), twin groups (กลุ่มคู่) and teacher-hour caps. It also has `present()`, which builds the board grid. `Http.php` loads the data, calls the engine, then saves the result.
+- `Rms`: imports data from the college's external RMS system. Each `DATASETS` key maps to an RMS table name. Imported rows keep an `rms_key` so later syncs can upsert them. Many recent fixes deal with RMS data quirks such as duplicate terms, group-name collisions and credit patterns.
+- `Assistant` and `AiClient`: the chat assistant. It tries local intent handling first, then calls an OpenAI-compatible or Google API. Provider presets are in `Defaults.php` (`ai_catalog()`). API keys are stored encrypted with `Crypto` (`app_key`).
+- `Spreadsheet`: CSV/XLSX import and export for the `/data` tabs and templates.
+- `Skills`: matches teacher skills to subjects and works out teaching loads.
+
+**Migrations:** `database/migrations/NNN_name.php` returns `['name' => '<Thai description>', 'statements' => [sql, ...]]`. `Migrator` runs pending files in filename order and records each one's sha256 checksum in `schema_migrations`. A superadmin can also run them from `/migrations`. Never edit a migration that has already been applied, because that causes a checksum mismatch. Add the next numbered file instead. Data-fixing migrations are normal here (see 012, 017).
+
+## Baseline requirements (the user's standing brief for their PHP web apps)
+
+- PHP 8.2+ and MariaDB 10+. `install.php` currently checks only for `PHP_VERSION_ID >= 80000`.
+- `install.php` must be safe to run more than once. It checks the required PHP extensions and that folders can be written, and it finishes with a form for the admin username and password.
+- Admins get a migrations menu for managing schema changes (`/migrations`, superadmin only).
+
+## Repository rules (from `.cursor/rules/`)
+
+- **Commit and push when the work is done.** Once a requested change is finished and checked, commit the relevant files and push the current branch without being asked. The commit message is one or two sentences on why the change exists, matching `git log`. Don't force-push, don't skip hooks, don't make empty commits, and don't commit secrets or scratch scripts. Stop if the user says not to commit or not to push.
+- **Request queue.** A new user message does not replace unfinished requests. Work oldest first, and don't start a newer task while an older one is unfinished, unless the user says to. End every reply with the queue of waiting requests, oldest first, or say that nothing is queued.
