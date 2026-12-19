@@ -31,7 +31,7 @@ final class UserSync
         $counts = self::emptyCounts();
         $result = ['ok' => false, 'full' => $full, 'trigger' => $trigger, 'since' => null, 'server_time' => null, 'counts' => $counts, 'message' => ''];
         if (!SchoolContext::exists($schoolId)) {
-            $result['message'] = 'ไม่พบสถานศึกษาปลายทาง (school_id ' . $schoolId . ') ที่ตั้งไว้ใน config/config.php';
+            $result['message'] = 'ยังไม่ได้เลือกสถานศึกษาปลายทาง (ไม่พบ school_id ' . $schoolId . ') เลือกได้ที่หน้า ซิงค์ผู้ใช้ RVC-ONE';
             self::log($result);
             return $result;
         }

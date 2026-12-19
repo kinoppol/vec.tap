@@ -1,6 +1,12 @@
 <?php
 $lastOk = $state['last_ok'] ?? null;
 ?>
+<?php if ($school === null): ?>
+<div class="banner warn"><div>
+    <strong>ยังไม่ได้เลือกสถานศึกษาปลายทาง</strong>
+    <small><?= $schools === [] ? 'ระบบยังไม่มีสถานศึกษา เพิ่มที่หน้า สถานศึกษา ก่อน แล้วกลับมาเลือกที่ช่อง «สถานศึกษาปลายทาง» ด้านล่าง' : 'เลือกที่ช่อง «สถานศึกษาปลายทาง» ด้านล่าง ก่อนซิงค์ผู้ใช้หรือให้ครูเข้าผ่าน RVC-ONE' ?></small>
+</div></div>
+<?php endif; ?>
 <?php if (!$configured): ?>
 <div class="banner warn"><div>
     <strong>ยังไม่ได้ตั้ง client_secret ของ RVC-ONE</strong>
@@ -15,17 +21,35 @@ $lastOk = $state['last_ok'] ?? null;
             <form method="post" action="<?= e(url('/sync')) ?>" data-busy-overlay="กำลังซิงค์ผู้ใช้จาก RVC-ONE" data-busy-steps="เชื่อมต่อ RVC-ONE|รอ RVC-ONE ดึงข้อมูลล่าสุดจาก RMS (อาจใช้เวลาหลายนาที)|บันทึกครู บุคลากร และนักเรียน">
                 <?= Csrf::field() ?>
                 <input type="hidden" name="action" value="since">
-                <button class="btn btn-primary" type="submit" <?= $configured ? '' : 'disabled' ?>><i class="bi bi-arrow-repeat"></i> ซิงค์ตอนนี้</button>
+                <button class="btn btn-primary" type="submit" <?= $configured && $school !== null ? '' : 'disabled' ?>><i class="bi bi-arrow-repeat"></i> ซิงค์ตอนนี้</button>
             </form>
             <form method="post" action="<?= e(url('/sync')) ?>" data-busy-overlay="กำลังซิงค์ผู้ใช้ทั้งหมดใหม่" data-busy-steps="เชื่อมต่อ RVC-ONE|รอ RVC-ONE ดึงข้อมูลล่าสุดจาก RMS (อาจใช้เวลาหลายนาที)|บันทึกครู บุคลากร และนักเรียนทุกคน" data-confirm="ดึงรายชื่อผู้ใช้ทั้งหมดจาก RVC-ONE ใหม่ตั้งแต่ต้น? อาจใช้เวลาหลายนาที">
                 <?= Csrf::field() ?>
                 <input type="hidden" name="action" value="full">
-                <button class="btn" type="submit" <?= $configured ? '' : 'disabled' ?>>ซิงค์ทั้งหมดใหม่</button>
+                <button class="btn" type="submit" <?= $configured && $school !== null ? '' : 'disabled' ?>>ซิงค์ทั้งหมดใหม่</button>
             </form>
         </div>
     </header>
     <dl class="update-meta">
-        <dt>สถานศึกษาปลายทาง</dt><dd><?= $school !== null ? e($school) . ' (id ' . (int) $settings['school_id'] . ')' : '<span class="tone-danger">ไม่พบ school_id ' . (int) $settings['school_id'] . '</span>' ?></dd>
+        <dt>สถานศึกษาปลายทาง</dt>
+        <dd>
+            <?php if ($schools === []): ?>
+                <span class="tone-danger">ยังไม่มีสถานศึกษาในระบบ</span> · <a href="<?= e(url('/schools')) ?>">เพิ่มสถานศึกษา</a> แล้วกลับมาเลือกที่นี่
+            <?php else: ?>
+                <form method="post" action="<?= e(url('/sync')) ?>" class="row-actions">
+                    <?= Csrf::field() ?>
+                    <input type="hidden" name="action" value="school">
+                    <select name="school_id" aria-label="สถานศึกษาปลายทาง">
+                        <?php if ($school === null): ?><option value="" selected disabled>เลือกสถานศึกษา</option><?php endif; ?>
+                        <?php foreach ($schools as $item): ?>
+                            <option value="<?= (int) $item['id'] ?>" <?= (int) $item['id'] === (int) $settings['school_id'] && $school !== null ? 'selected' : '' ?>><?= e((string) $item['name']) ?> (id <?= (int) $item['id'] ?>)</option>
+                        <?php endforeach; ?>
+                    </select>
+                    <button class="btn" type="submit">บันทึก</button>
+                </form>
+                <?php if ($school === null): ?><small class="tone-danger">ไม่พบ school_id <?= (int) $settings['school_id'] ?> ที่ตั้งไว้ เลือกสถานศึกษาที่จะรับครู บุคลากร และนักเรียนจาก RVC-ONE</small><?php endif; ?>
+            <?php endif; ?>
+        </dd>
         <dt>ซิงค์ล่าสุด</dt><dd><?= e(thai_datetime($state['last_finished_at'] ?? null)) ?><?php if ($lastOk !== null): ?> · <span class="<?= (int) $lastOk === 1 ? 'tone-ok' : 'tone-danger' ?>"><?= e((string) ($state['last_message'] ?? '')) ?></span><?php endif; ?></dd>
         <dt>รอบถัดไปดึงตั้งแต่</dt><dd><?= !empty($state['since_time']) ? '<code>' . e((string) $state['since_time']) . '</code> (เวลาจากเซิร์ฟเวอร์ RVC-ONE)' : 'ยังไม่เคยซิงค์ครบ รอบถัดไปดึงทั้งหมด' ?></dd>
     </dl>

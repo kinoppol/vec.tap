@@ -515,3 +515,4 @@ details pre { white-space: pre-wrap; background: #FDFBFD; padding: 10px; border-
 .mode-option small { color: var(--muted); margin-top: 2px; }
 .mode-option.is-disabled { opacity: .55; cursor: not-allowed; }
 .mode-option input { margin-top: 4px; }
+.update-meta select { border: 1px solid #E2D8E4; border-radius: 8px; padding: 6px 8px; background: #fff; }

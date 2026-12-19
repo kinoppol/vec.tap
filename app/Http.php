@@ -1823,6 +1823,7 @@ function page_sync(): void
         'secretHint' => RvcOne::configured() ? Crypto::hint($settings['client_secret']) : '',
         'settings' => ['client_id' => $settings['client_id'], 'base_url' => $settings['base_url'], 'redirect_uri' => $settings['redirect_uri'], 'school_id' => $settings['school_id']],
         'school' => SchoolContext::exists($settings['school_id']) ? Repo::schoolName($settings['school_id']) : null,
+        'schools' => Repo::schools(),
         'startUrl' => RvcOne::startUrl(),
         'state' => UserSync::state($settings['school_id']),
         'result' => is_array($result) ? $result : null,
@@ -1835,6 +1836,15 @@ function page_sync_post(): void
 {
     Auth::requireRole(['superadmin']);
     $action = post_string('action');
+    if ($action === 'school') {
+        try {
+            RvcOne::saveSchool((int) post_string('school_id'));
+            flash('ตั้งสถานศึกษาปลายทางของการซิงค์และ SSO แล้ว');
+        } catch (RuntimeException $exception) {
+            flash($exception->getMessage(), 'err');
+        }
+        redirect('/sync');
+    }
     if ($action === 'login_mode') {
         try {
             $mode = post_string('login_mode');

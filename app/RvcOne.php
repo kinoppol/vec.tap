@@ -38,6 +38,14 @@ final class RvcOne
         return (string) (getenv('OA_CLIENT_SECRET') ?: '') !== '' ? 'env' : '';
     }
 
+    public static function saveSchool(int $schoolId): void
+    {
+        if (!SchoolContext::exists($schoolId)) {
+            throw new RuntimeException('ไม่พบสถานศึกษาที่เลือก');
+        }
+        config_save(['oa' => ['school_id' => $schoolId]]);
+    }
+
     public static function saveSecret(string $secret): void
     {
         $secret = trim($secret);
