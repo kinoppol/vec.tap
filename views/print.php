@@ -70,6 +70,9 @@ $kindQuery = 'kind=' . rawurlencode($kind) . $termQuery;
         </div>
     <?php endif; ?>
 </div>
+<?php if ($rvcCount > 0): ?>
+    <p class="hint print-tools"><i class="bi bi-cloud-arrow-down"></i> รวมตารางจาก RVC-ONE ของภาคเรียนนี้แล้ว (ข้อมูลล่าสุด <?= e(thai_datetime((string) $rvcFetched)) ?>) คาบที่มีเครื่องหมาย <i class="bi bi-cloud-arrow-down"></i> มีใน RVC-ONE แต่ยังไม่ได้ลงกระดานในระบบนี้</p>
+<?php endif; ?>
 <?php if ($showAll): ?><p class="hint print-tools">กำลังแสดงเฉพาะรายการที่มีคาบเรียนแล้ว กดพิมพ์เพื่อสั่งพิมพ์ทั้งหมด</p><?php endif; ?>
 <?php if ($options === []): ?>
     <p class="empty">ยังไม่มีข้อมูลสำหรับพิมพ์ตารางนี้</p>
@@ -107,8 +110,8 @@ $kindQuery = 'kind=' . rawurlencode($kind) . $termQuery;
                                 <span class="print-break">พัก</span>
                             <?php endif; ?>
                             <?php foreach ($items as $item): ?>
-                                <span class="print-lesson">
-                                    <strong><?= e((string) $item['subject_code']) ?></strong>
+                                <span class="print-lesson<?= !empty($item['from_rvc']) ? ' from-rvc' : '' ?>"<?= !empty($item['from_rvc']) ? ' title="มีใน RVC-ONE แต่ยังไม่ได้ลงกระดานในระบบนี้"' : '' ?>>
+                                    <strong><?= e((string) $item['subject_code']) ?><?php if (!empty($item['from_rvc'])): ?> <i class="bi bi-cloud-arrow-down" aria-label="จาก RVC-ONE"></i><?php endif; ?></strong>
                                     <?= e((string) $item['subject_name']) ?>
                                     <?php if ($kind === 'group'): ?>
                                         <small><?= e((string) ($item['teacher_name'] ?: 'ยังไม่ระบุครู')) ?> · <?= e((string) ($item['room_code'] ?: 'ยังไม่ระบุห้อง')) ?></small>
@@ -125,74 +128,10 @@ $kindQuery = 'kind=' . rawurlencode($kind) . $termQuery;
             <?php endforeach; ?>
             </tbody>
         </table>
+        <?php if ($sheet['loose'] !== []): ?>
+            <p class="print-loose">ยังไม่ลงเวลาใน RMS: <?= e(implode(', ', array_map(static fn (array $row): string => trim($row['subject_code'] . ' ' . $row['subject_name'] . ($row['group_name'] !== '' ? ' (' . $row['group_name'] . ')' : '')), $sheet['loose']))) ?></p>
+        <?php endif; ?>
     </article>
-    <?php if (is_array($sheet['rvc']) && !$showAll): ?>
-        <?php
-        $rvcRows = $sheet['rvc'];
-        $rvcPeriods = 9;
-        $rvcCells = [];
-        $rvcLoose = [];
-        foreach ($rvcRows as $row) {
-            $from = (int) ($row['period_from'] ?? 0);
-            $to = max($from, (int) ($row['period_to'] ?? $from));
-            if ($row['day'] === null || $from <= 0) {
-                $rvcLoose[] = $row;
-                continue;
-            }
-            $rvcPeriods = max($rvcPeriods, $to);
-            $rvcCells[(int) $row['day']][$from][] = $row + ['span' => $to - $from + 1];
-        }
-        ?>
-        <section class="card rvc-sheet">
-            <header class="card-head">
-                <strong><i class="bi bi-cloud-arrow-down"></i> ตารางสอนตาม RVC-ONE</strong>
-                <?php if ($rvcRows !== []): ?><small class="muted">ได้มาเมื่อ <?= e(thai_datetime((string) $rvcRows[0]['fetched_at'])) ?> · <?= count($rvcRows) ?> รายการ</small><?php endif; ?>
-            </header>
-            <?php if ($rvcRows === []): ?>
-                <p class="hint">ยังไม่มีตารางสอนของครูคนนี้จาก RVC-ONE ข้อมูลจะมาเมื่อครูเข้าสู่ระบบผ่าน RVC-ONE หลังผู้ดูแล RVC-ONE เปิดสิทธิ์ timetable ให้แอปนี้ และจะอัปเดตทุกครั้งที่ครูเข้าสู่ระบบ</p>
-            <?php else: ?>
-                <p class="hint">ตารางภาคเรียนปัจจุบันตามที่ RVC-ONE ดึงจาก RMS ไว้เทียบกับตารางที่จัดในระบบนี้ อัปเดตทุกครั้งที่ครูเข้าสู่ระบบผ่าน RVC-ONE</p>
-                <div class="table-wrap">
-                    <table class="print-table rvc-table">
-                        <thead><tr><th>วัน</th><?php for ($p = 1; $p <= $rvcPeriods; $p++): ?><th>คาบ <?= $p ?><?php if (isset(ScheduleEngine::TIMES[$p])): ?><small><?= e(ScheduleEngine::TIMES[$p - 1]) ?>–<?= e(ScheduleEngine::TIMES[$p]) ?></small><?php endif; ?></th><?php endfor; ?></tr></thead>
-                        <tbody>
-                        <?php foreach (ScheduleEngine::DAYS as $day => $dayName): ?>
-                            <tr>
-                                <th><?= e($dayName) ?></th>
-                                <?php for ($p = 1; $p <= $rvcPeriods; $p++): ?>
-                                    <?php
-                                    $items = $rvcCells[$day + 1][$p] ?? [];
-                                    if ($items === [] && !empty($rvcSkip[$day][$p])) {
-                                        continue;
-                                    }
-                                    $span = $items === [] ? 1 : max(array_column($items, 'span'));
-                                    $span = min($span, $rvcPeriods - $p + 1);
-                                    for ($k = 1; $k < $span; $k++) {
-                                        $rvcSkip[$day][$p + $k] = true;
-                                    }
-                                    ?>
-                                    <td<?= $span > 1 ? ' colspan="' . $span . '" class="is-merged"' : '' ?>>
-                                        <?php foreach ($items as $item): ?>
-                                            <span class="print-lesson">
-                                                <strong><?= e((string) $item['subject_code']) ?></strong>
-                                                <?= e((string) $item['subject_name']) ?>
-                                                <small><?= e(trim((string) $item['group_name'] . ' · ' . ((string) $item['room'] !== '' ? (string) $item['room'] : 'ยังไม่ระบุห้อง'), ' ·')) ?></small>
-                                            </span>
-                                        <?php endforeach; ?>
-                                    </td>
-                                <?php endfor; ?>
-                            </tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-                <?php if ($rvcLoose !== []): ?>
-                    <p class="hint">ยังไม่ลงเวลาใน RMS: <?= e(implode(', ', array_map(static fn (array $row): string => trim($row['subject_code'] . ' ' . $row['subject_name'] . ' (' . $row['group_name'] . ')'), $rvcLoose))) ?></p>
-                <?php endif; ?>
-            <?php endif; ?>
-        </section>
-        <?php unset($rvcSkip); ?>
-    <?php endif; ?>
 <?php endforeach; ?>
 <?php if ($kind === 'teacher' && $options !== []): ?>
 <script>

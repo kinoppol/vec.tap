@@ -1076,6 +1076,12 @@ function page_print(): void
             static fn (array $group): bool => (int) $group['term_id'] === $termId
         ));
     }
+    $rvcTerm = $termId > 0 && is_array($context['term'] ?? null)
+        ? RvcTimetable::termKeyFor(schedule_term_row($schoolId, $termId) ?? $context['term'])
+        : null;
+    $rvc = $rvcTerm !== null ? print_rvc_lessons($schoolId, $termId, $rvcTerm) : ['lessons' => [], 'loose' => [], 'fetched' => null];
+    // ตารางจาก RVC-ONE รวมเข้ากับคาบที่จัดในระบบ คาบที่ซ้ำกัน (วิชา กลุ่ม เวลาเดียวกัน) จะรวมเป็นช่องเดียวตอนแสดงผล
+    $lessons = array_merge($lessons, $rvc['lessons']);
     $options = print_options(
         $kind,
         $groups,
@@ -1097,15 +1103,18 @@ function page_print(): void
         $targets = [$options[0]];
         $selectedId = (int) $options[0]['id'];
     }
-    $rvcTerm = $kind === 'teacher' && is_array($context['term'] ?? null)
-        ? RvcTimetable::termKeyFor(schedule_term_row($schoolId, (int) $context['term']['id']) ?? $context['term'])
-        : null;
     $sheets = [];
     foreach ($targets as $option) {
         $mine = [];
         foreach ($lessons as $lesson) {
             if ((int) ($lesson[$option['key']] ?? 0) === (int) $option['id']) {
                 $mine[] = $lesson;
+            }
+        }
+        $loose = [];
+        foreach ($rvc['loose'] as $lesson) {
+            if ((int) ($lesson[$option['key']] ?? 0) === (int) $option['id']) {
+                $loose[] = $lesson;
             }
         }
         if ($showAll && $mine === []) {
@@ -1116,7 +1125,7 @@ function page_print(): void
             'note' => $option['note'],
             'lunch' => $option['lunch'],
             'grid' => ScheduleEngine::lessonCells($mine, $schoolId > 0 ? Repo::timetableMaxPeriod($schoolId) : 9),
-            'rvc' => $kind === 'teacher' && $rvcTerm !== null ? RvcTimetable::forTeacher($schoolId, (int) $option['id'], $rvcTerm) : null,
+            'loose' => $loose,
         ];
     }
     $school = $schoolId > 0 ? SchoolContext::current() : null;
@@ -1131,7 +1140,73 @@ function page_print(): void
         'termId' => $termId,
         'schoolName' => (string) ($school['name'] ?? ''),
         'termLabel' => (string) ($context['term']['label'] ?? ''),
+        'rvcFetched' => $rvc['fetched'],
+        'rvcCount' => count($rvc['lessons']) + count($rvc['loose']),
     ]);
+}
+
+/**
+ * แปลงตารางสอนจาก RVC-ONE ให้อยู่ในรูปเดียวกับคาบใน Repo::placedLessons
+ * กลุ่มจับคู่ด้วยรหัสกลุ่ม RMS ในภาคเรียนนี้ ห้องจับคู่ด้วยรหัสห้อง ครูใช้ teacher_id ที่ผูกไว้ตอนรับข้อมูล
+ * @return array{lessons: list<array>, loose: list<array>, fetched: ?string}
+ */
+function print_rvc_lessons(int $schoolId, int $termId, string $termKey): array
+{
+    $rows = RvcTimetable::forTerm($schoolId, $termKey);
+    if ($rows === []) {
+        return ['lessons' => [], 'loose' => [], 'fetched' => null];
+    }
+    $groups = [];
+    foreach (Repo::groups($schoolId) as $group) {
+        $code = trim((string) ($group['rms_group_code'] ?? ''));
+        if ($code !== '' && (int) $group['term_id'] === $termId) {
+            $groups[$code] = $group;
+        }
+    }
+    $rooms = [];
+    foreach (Repo::rooms($schoolId) as $room) {
+        $rooms[mb_strtolower(trim((string) $room['code']))] = $room;
+    }
+    $lessons = [];
+    $loose = [];
+    $fetched = null;
+    $seen = [];
+    foreach ($rows as $row) {
+        $fetched = max($fetched ?? '', (string) $row['fetched_at']);
+        $group = $groups[trim((string) ($row['group_code'] ?? ''))] ?? null;
+        $roomText = trim((string) ($row['room'] ?? ''));
+        $room = $roomText !== '' ? ($rooms[mb_strtolower($roomText)] ?? null) : null;
+        $day = (int) ($row['day'] ?? 0);
+        $from = (int) ($row['period_from'] ?? 0);
+        $to = max($from, (int) ($row['period_to'] ?? $from));
+        $lesson = [
+            'day_index' => $day - 1,
+            'start_period' => $from,
+            'length_periods' => $to - $from + 1,
+            'group_id' => $group !== null ? (int) $group['id'] : null,
+            'group_name' => $group !== null ? (string) $group['name'] : (string) ($row['group_name'] ?? ''),
+            'term_id' => $termId,
+            'subject_code' => (string) ($row['subject_code'] ?? ''),
+            'subject_name' => (string) ($row['subject_name'] ?? ''),
+            'teacher_id' => $row['teacher_id'] !== null ? (int) $row['teacher_id'] : null,
+            'teacher_name' => (string) ($row['teacher_name'] ?? ''),
+            'room_id' => $room !== null ? (int) $room['id'] : null,
+            'room_code' => $room !== null ? (string) $room['code'] : $roomText,
+            'from_rvc' => true,
+        ];
+        if ($day < 1 || $day > count(ScheduleEngine::DAYS) || $from < 1 || $to > ScheduleEngine::LAST_PERIOD) {
+            $loose[] = $lesson;
+            continue;
+        }
+        // RMS ส่งคาบที่ครูหลายคนสอนร่วมมาเป็นหลายแถว ตารางเรียนและตารางห้องจะรวมชื่อครูให้เองตอนแสดงผล
+        $key = implode('|', [$day, $from, $to, $lesson['subject_code'], $row['group_code'] ?? '', $lesson['teacher_id'] ?? $row['oa_user_id']]);
+        if (isset($seen[$key])) {
+            continue;
+        }
+        $seen[$key] = true;
+        $lessons[] = $lesson;
+    }
+    return ['lessons' => $lessons, 'loose' => $loose, 'fetched' => $fetched];
 }
 
 function print_options(string $kind, array $groups, array $teachers, array $rooms, array $lessons, array $policies): array

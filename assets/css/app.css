@@ -609,9 +609,9 @@ input, select, textarea { max-width: 100%; }
 }
 .duty-list { margin: 6px 0 0; padding-left: 16px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .sync-coverage { margin-bottom: 16px; }
-.rvc-sheet { margin: 16px 0; }
-.rvc-sheet .card-head small { font-weight: 400; }
-@media print { .rvc-sheet { display: none !important; } }
+.print-lesson.from-rvc strong .bi { color: var(--muted); font-size: 10px; }
+.print-loose { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+@media print { .print-lesson.from-rvc strong .bi { display: none !important; } }
 .rvc-import { border-top: 1px solid var(--line); padding-top: 8px; }
 .rvc-import summary { cursor: pointer; font-weight: 600; color: var(--pink); }
 .rvc-import-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }

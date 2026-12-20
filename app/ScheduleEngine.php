@@ -77,13 +77,19 @@ final class ScheduleEngine
         }
         $parts = [];
         foreach ($items as $item) {
-            $parts[] = (string) ($item['subject_code'] ?? '') . "\t"
-                . (string) ($item['subject_name'] ?? '') . "\t"
-                . (string) ($item['group_id'] ?? '');
+            $parts[] = self::printItemKey($item);
         }
         $parts = array_values(array_unique($parts));
         sort($parts);
         return implode("\n", $parts);
+    }
+
+    /** วิชาเดียวกันของกลุ่มเดียวกันนับเป็นคาบเดียว ไม่ว่าจะมาจากระบบนี้หรือจาก RVC-ONE (ชื่อวิชาไม่นับ เพราะสองระบบอาจสะกดต่างกัน) */
+    private static function printItemKey(array $item): string
+    {
+        $code = trim((string) ($item['subject_code'] ?? ''));
+        $group = (int) ($item['group_id'] ?? 0) > 0 ? 'g' . (int) $item['group_id'] : 'n' . trim((string) ($item['group_name'] ?? ''));
+        return ($code !== '' ? $code : trim((string) ($item['subject_name'] ?? ''))) . "\t" . $group;
     }
 
     private static function printMergedItems(array $run): array
@@ -91,13 +97,16 @@ final class ScheduleEngine
         $merged = [];
         foreach ($run as $items) {
             foreach ($items as $item) {
-                $key = (string) ($item['subject_code'] ?? '') . "\t"
-                    . (string) ($item['subject_name'] ?? '') . "\t"
-                    . (string) ($item['group_id'] ?? '');
+                $key = self::printItemKey($item);
                 if (!isset($merged[$key])) {
                     $merged[$key] = $item;
                     $merged[$key]['teacher_name'] = [];
                     $merged[$key]['room_code'] = [];
+                    $merged[$key]['from_rvc'] = true;
+                }
+                // ช่องที่มีคาบจากระบบนี้อยู่ด้วยไม่นับว่ามาจาก RVC-ONE อย่างเดียว
+                if (empty($item['from_rvc'])) {
+                    $merged[$key]['from_rvc'] = false;
                 }
                 $teacher = trim((string) ($item['teacher_name'] ?? ''));
                 $room = trim((string) ($item['room_code'] ?? ''));
@@ -109,12 +118,27 @@ final class ScheduleEngine
                 }
             }
         }
-        foreach ($merged as &$item) {
+        // ครู วิชา และห้องเดียวกัน ต่างกันแค่กลุ่มเรียน (สอนรวมหลายกลุ่ม) แสดงเป็นช่องเดียว รายชื่อกลุ่มคั่นด้วยจุลภาค
+        $joined = [];
+        foreach ($merged as $item) {
             $item['teacher_name'] = implode(', ', $item['teacher_name']);
             $item['room_code'] = implode(', ', $item['room_code']);
+            $code = trim((string) ($item['subject_code'] ?? ''));
+            $key = ($code !== '' ? $code : trim((string) ($item['subject_name'] ?? ''))) . "\t" . $item['teacher_name'] . "\t" . $item['room_code'];
+            if (!isset($joined[$key])) {
+                $item['group_name'] = trim((string) ($item['group_name'] ?? ''));
+                $joined[$key] = $item;
+                continue;
+            }
+            $name = trim((string) ($item['group_name'] ?? ''));
+            $names = $joined[$key]['group_name'] === '' ? [] : explode(', ', $joined[$key]['group_name']);
+            if ($name !== '' && !in_array($name, $names, true)) {
+                $names[] = $name;
+            }
+            $joined[$key]['group_name'] = implode(', ', $names);
+            $joined[$key]['from_rvc'] = $joined[$key]['from_rvc'] && $item['from_rvc'];
         }
-        unset($item);
-        return array_values($merged);
+        return array_values($joined);
     }
 
     public static function twinCellSpans(array $cells): array

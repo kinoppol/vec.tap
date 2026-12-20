@@ -104,6 +104,19 @@ final class RvcTimetable
         return $statement->fetchAll();
     }
 
+    /** คาบสอนทั้งหมดของภาคเรียนนี้ตาม RVC-ONE ใช้รวมกับตารางในระบบบนหน้าพิมพ์ */
+    public static function forTerm(int $schoolId, string $termKey): array
+    {
+        $statement = Database::pdo()->prepare(
+            'SELECT o.*, t.name AS teacher_name FROM oa_teaching o
+             LEFT JOIN teachers t ON t.id = o.teacher_id AND t.school_id = o.school_id
+             WHERE o.school_id = :school_id AND o.term_key = :term_key
+             ORDER BY o.day IS NULL, o.day, o.period_from, o.time_from, o.subject_code'
+        );
+        $statement->execute(['school_id' => $schoolId, 'term_key' => $termKey]);
+        return $statement->fetchAll();
+    }
+
     /** @return array{teachers: int, classes: int, last: ?string, terms: list<string>} */
     public static function summary(int $schoolId): array
     {
