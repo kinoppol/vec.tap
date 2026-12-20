@@ -12,6 +12,8 @@ final class UserSync
     private const PAGE_TIMEOUT = 120;
     private const MAX_ATTEMPTS = 3;
     private const MAX_PAGES = 2000;
+    /** เพิ่มเมื่อเริ่มเก็บช่องใหม่: รอบถัดไปจะดึงทั้งหมดใหม่ครั้งเดียวเพื่อเติมข้อมูลเก่า */
+    public const DATA_VERSION = 2;
 
     /** @var array<string, list<int>> ชื่อที่ตัดคำนำหน้าแล้ว => id ครูที่ยังไม่เชื่อม RVC-ONE */
     private static array $nameIndex = [];
@@ -47,12 +49,18 @@ final class UserSync
         }
         $fetch ??= static fn (array $params, int $timeout): array => RvcOne::users($params, $timeout);
         $state = self::state($schoolId);
+        if ((int) ($state['data_version'] ?? 0) < self::DATA_VERSION) {
+            $full = true;
+            $result['full'] = true;
+        }
         $since = $full ? null : ($state['since_time'] ?? null);
         $result['since'] = $since;
         self::markStarted($schoolId);
         try {
             $serverTime = self::pull($schoolId, $since, $fetch, $counts);
             self::saveState($schoolId, $serverTime, true, self::summary($counts));
+            Database::pdo()->prepare('UPDATE oa_sync_state SET data_version = :version WHERE school_id = :school_id')
+                ->execute(['version' => self::DATA_VERSION, 'school_id' => $schoolId]);
             $result['ok'] = true;
             $result['server_time'] = $serverTime;
             $result['message'] = self::summary($counts);
@@ -208,7 +216,7 @@ final class UserSync
             $pdo->prepare(
                 'UPDATE teachers SET
                     name = :name,
-                    dept = IF(dept = \'\', :dept, dept),
+                    dept = IF(:dept_new = \'\', dept, :dept),
                     rms_people_id = COALESCE(NULLIF(rms_people_id, \'\'), :national_id),
                     is_active = :is_active,
                     oa_user_id = :oa_user_id,
@@ -219,6 +227,7 @@ final class UserSync
                 // เก็บชื่อเดิม (ที่อาจมีคำนำหน้า) ไว้ถ้าเป็นคนเดียวกัน เปลี่ยนเมื่อชื่อเปลี่ยนจริงเท่านั้น
                 'name' => $sameName || $name === '' ? (string) $teacher['name'] : $name,
                 'dept' => $department,
+                'dept_new' => $department,
                 'national_id' => self::freeNationalId($schoolId, $nationalId, $teacherId),
                 'is_active' => $teaches,
                 'oa_user_id' => $oaId,
@@ -230,6 +239,7 @@ final class UserSync
             $counts['staff_updated']++;
         }
         self::forgetName((string) ($teacher['name'] ?? $name), $teacherId);
+        self::saveProfile('teachers', $teacherId, $schoolId, $user, true);
         if (!$active) {
             $counts['suspended']++;
         }
@@ -243,6 +253,11 @@ final class UserSync
         )->execute(['oa_user_id' => $oaId, 'teacher_id' => $teacherId, 'oa_check' => $oaId]);
         $pdo->prepare('UPDATE users SET is_active = :active WHERE oa_user_id = :oa_user_id AND role <> \'superadmin\'')
             ->execute(['active' => $active ? 1 : 0, 'oa_user_id' => $oaId]);
+        // ชื่อที่แสดงของบัญชีตามชื่อใน RVC-ONE (ใช้ชื่อครูที่เก็บไว้ ซึ่งอาจมีคำนำหน้า)
+        $pdo->prepare(
+            'UPDATE users u JOIN teachers t ON t.id = :teacher_id SET u.display_name = t.name
+             WHERE u.oa_user_id = :oa_user_id AND t.name <> \'\''
+        )->execute(['teacher_id' => $teacherId, 'oa_user_id' => $oaId]);
         return $teacherId;
     }
 
@@ -277,7 +292,7 @@ final class UserSync
                 'UPDATE students SET
                     firstname = COALESCE(:firstname, firstname), surname = COALESCE(:surname, surname),
                     student_code = COALESCE(:student_code, student_code), idcard = COALESCE(:idcard, idcard),
-                    email = COALESCE(:email, email), tel = COALESCE(:tel, tel), major_name = COALESCE(major_name, :major_name),
+                    email = COALESCE(:email, email), tel = COALESCE(:tel, tel), major_name = COALESCE(:major_name, major_name),
                     oa_status = :oa_status, oa_user_id = :oa_user_id
                  WHERE id = :id AND school_id = :school_id'
             )->execute($fields + ['oa_user_id' => $oaId, 'id' => $id, 'school_id' => $schoolId]);
@@ -287,8 +302,10 @@ final class UserSync
                 'INSERT INTO students (school_id, student_id, firstname, surname, student_code, idcard, email, tel, major_name, oa_status, oa_user_id)
                  VALUES (:school_id, :student_id, :firstname, :surname, :student_code, :idcard, :email, :tel, :major_name, :oa_status, :oa_user_id)'
             )->execute($fields + ['school_id' => $schoolId, 'student_id' => $code ?? ('rvc-' . $oaId), 'oa_user_id' => $oaId]);
+            $id = (int) $pdo->lastInsertId();
             $counts['students_added']++;
         }
+        self::saveProfile('students', $id, $schoolId, $user, false);
         if ($fields['oa_status'] === 'suspended') {
             $counts['suspended']++;
         }
@@ -381,6 +398,38 @@ final class UserSync
         return (string) ($user['status'] ?? 'active') !== 'suspended';
     }
 
+    /**
+     * จำนวนครูและนักเรียนที่เชื่อม RVC-ONE แล้วและมีข้อมูลแต่ละช่อง ใช้ดูว่า RVC-ONE เปิดสิทธิ์ช่องใดให้แอปนี้บ้าง
+     * @return array{staff: int, students: int, fields: list<array{label: string, staff: ?int, students: ?int}>}
+     */
+    public static function coverage(int $schoolId): array
+    {
+        $pdo = Database::pdo();
+        $count = static function (string $sql) use ($pdo, $schoolId): int {
+            $statement = $pdo->prepare($sql);
+            $statement->execute(['school_id' => $schoolId]);
+            return (int) $statement->fetchColumn();
+        };
+        $staff = static fn (string $where): int => $count('SELECT COUNT(*) FROM teachers WHERE school_id = :school_id AND oa_user_id IS NOT NULL' . ($where !== '' ? ' AND ' . $where : ''));
+        $student = static fn (string $where): int => $count('SELECT COUNT(*) FROM students WHERE school_id = :school_id AND oa_user_id IS NOT NULL' . ($where !== '' ? ' AND ' . $where : ''));
+        return [
+            'staff' => $staff(''),
+            'students' => $student(''),
+            'fields' => [
+                ['label' => 'แผนก', 'staff' => $staff("COALESCE(oa_department, '') <> ''"), 'students' => $student("COALESCE(major_name, '') <> ''")],
+                ['label' => 'ตำแหน่ง / วิทยฐานะ', 'staff' => $staff("COALESCE(oa_position, '') <> ''"), 'students' => null],
+                ['label' => 'หน้าที่รับผิดชอบ', 'staff' => $staff('oa_duties IS NOT NULL'), 'students' => null],
+                ['label' => 'เลขประจำตัวประชาชน', 'staff' => $staff("rms_people_id REGEXP '^[0-9]{13}$'"), 'students' => $student("COALESCE(idcard, '') <> ''")],
+                ['label' => 'รหัสนักเรียน', 'staff' => null, 'students' => $student("COALESCE(student_code, '') <> ''")],
+                ['label' => 'อีเมล', 'staff' => $staff('oa_email IS NOT NULL'), 'students' => $student("COALESCE(email, '') <> ''")],
+                ['label' => 'Google email', 'staff' => $staff('oa_google_email IS NOT NULL'), 'students' => $student('oa_google_email IS NOT NULL')],
+                ['label' => 'ชื่อผู้ใช้ RVC-ONE', 'staff' => $staff('oa_username IS NOT NULL'), 'students' => $student('oa_username IS NOT NULL')],
+                ['label' => 'เบอร์โทร', 'staff' => $staff('oa_phones IS NOT NULL'), 'students' => $student('oa_phones IS NOT NULL')],
+                ['label' => 'วันเกิด', 'staff' => $staff('oa_birthdate IS NOT NULL'), 'students' => $student('oa_birthdate IS NOT NULL')],
+            ],
+        ];
+    }
+
     public static function state(int $schoolId): ?array
     {
         $statement = Database::pdo()->prepare('SELECT * FROM oa_sync_state WHERE school_id = :school_id');
@@ -460,6 +509,80 @@ final class UserSync
         }
         $row = ['at' => date('Y-m-d H:i:s')] + $result;
         @file_put_contents(self::logPath(), json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . PHP_EOL, FILE_APPEND | LOCK_EX);
+    }
+
+    /**
+     * เก็บช่องเสริมจาก RVC-ONE เฉพาะช่องที่ API ส่งมา (ช่องที่ผู้ดูแลยังไม่เปิดสิทธิ์ให้แอปจะไม่มีใน payload
+     * จึงไม่ทับค่าเดิมด้วยค่าว่าง)
+     */
+    private static function saveProfile(string $table, int $id, int $schoolId, array $user, bool $staff): void
+    {
+        $columns = [];
+        $map = ['email' => $staff ? 'oa_email' : 'email', 'google_email' => 'oa_google_email', 'username' => 'oa_username'];
+        foreach ($map as $key => $column) {
+            if (array_key_exists($key, $user)) {
+                $columns[$column] = self::textOrNull(is_scalar($user[$key]) ? mb_substr((string) $user[$key], 0, 255) : null);
+            }
+        }
+        if (array_key_exists('phones', $user)) {
+            $phones = is_array($user['phones']) ? array_values(array_filter(array_map(
+                static fn (mixed $phone): string => is_scalar($phone) ? (preg_replace('/[^\d+]/', '', (string) $phone) ?? '') : '',
+                $user['phones']
+            ))) : [];
+            $columns['oa_phones'] = $phones === [] ? null : mb_substr(implode(', ', array_unique($phones)), 0, 255);
+        }
+        if (array_key_exists('birthdate', $user)) {
+            $time = is_string($user['birthdate']) && $user['birthdate'] !== '' ? strtotime($user['birthdate']) : false;
+            $columns['oa_birthdate'] = $time === false ? null : date('Y-m-d', $time);
+        }
+        if ($staff) {
+            $columns['oa_department'] = self::textOrNull($user['department'] ?? null);
+            if (array_key_exists('duties', $user)) {
+                $duties = self::duties($user['duties']);
+                $columns['oa_duties'] = $duties === [] ? null : json_encode($duties, JSON_UNESCAPED_UNICODE);
+            }
+        } else {
+            $columns['oa_updated_at'] = self::dateTimeOrNull($user['updated_at'] ?? null);
+        }
+        if ($columns === [] || $id <= 0) {
+            return;
+        }
+        $set = implode(', ', array_map(static fn (string $column): string => $column . ' = :' . $column, array_keys($columns)));
+        Database::pdo()->prepare('UPDATE ' . $table . ' SET ' . $set . ' WHERE id = :id AND school_id = :school_id')
+            ->execute($columns + ['id' => $id, 'school_id' => $schoolId]);
+    }
+
+    /** @return list<array{role: string, unit: ?string, division: ?string, unit_type: ?string}> */
+    public static function duties(mixed $value): array
+    {
+        if (is_string($value)) {
+            $value = json_decode($value, true);
+        }
+        if (!is_array($value)) {
+            return [];
+        }
+        $duties = [];
+        foreach ($value as $duty) {
+            if (!is_array($duty)) {
+                continue;
+            }
+            $item = [
+                'role' => (string) (self::textOrNull($duty['role'] ?? null) ?? ''),
+                'unit' => self::textOrNull($duty['unit'] ?? null),
+                'division' => self::textOrNull($duty['division'] ?? null),
+                'unit_type' => self::textOrNull($duty['unit_type'] ?? null),
+            ];
+            if ($item['role'] !== '' || $item['unit'] !== null) {
+                $duties[] = $item;
+            }
+        }
+        return $duties;
+    }
+
+    /** ข้อความสั้นของหน้าที่ เช่น "หัวหน้างาน งานศูนย์ข้อมูลสารสนเทศ" */
+    public static function dutyLabel(array $duty): string
+    {
+        return trim($duty['role'] . ' ' . ($duty['unit'] ?? ''));
     }
 
     private static function textOrNull(mixed $value): ?string

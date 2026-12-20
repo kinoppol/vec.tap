@@ -111,11 +111,16 @@ if ($minMode === 'required' && $maxMode === 'required') {
             $got = (int) ($teachingHours[(int) $teacher['id']] ?? 0);
             $minHours = (int) ($teacher['min_hours'] ?? 0);
             $maxHours = (int) $teacher['max_hours'];
-            $search = mb_strtolower(trim($teacher['name'] . ' ' . $account . ' ' . $citizenId . ' ' . $teacher['dept'] . ' ' . $teacher['degree'] . ' ' . $skillText));
+            $duties = UserSync::duties($teacher['oa_duties'] ?? null);
+            $dutyText = implode(' ', array_map([UserSync::class, 'dutyLabel'], $duties));
+            $contact = array_values(array_filter([(string) ($teacher['oa_phones'] ?? ''), (string) ($teacher['oa_email'] ?? '')]));
+            $search = mb_strtolower(trim($teacher['name'] . ' ' . $account . ' ' . $citizenId . ' ' . $teacher['dept'] . ' ' . $teacher['degree'] . ' ' . ($teacher['oa_position'] ?? '') . ' ' . $dutyText . ' ' . $skillText));
             ?>
             <tr data-dt-row data-search="<?= e($search) ?>">
                 <td data-text="<?= e((string) $teacher['name']) ?>">
                     <strong><?= e($teacher['name']) ?></strong>
+                    <?php if (!empty($teacher['oa_position'])): ?><small><?= e((string) $teacher['oa_position']) ?></small><?php endif; ?>
+                    <?php if ($contact !== []): ?><small class="muted"><i class="bi bi-telephone"></i> <?= e(implode(' · ', $contact)) ?></small><?php endif; ?>
                     <?php if ($account !== ''): ?>
                         <small class="muted">ชื่อผู้ใช้ <?= e($account) ?></small>
                     <?php elseif (!empty($teacher['oa_user_id'])): ?>
@@ -124,7 +129,14 @@ if ($minMode === 'required' && $maxMode === 'required') {
                         <small class="muted">ยังไม่พบใน RVC-ONE</small>
                     <?php endif; ?>
                 </td>
-                <td data-text="<?= e(trim($teacher['dept'] . ' ' . $teacher['degree'])) ?>"><?= e($teacher['dept']) ?><small><?= e($teacher['degree']) ?></small></td>
+                <td data-text="<?= e(trim($teacher['dept'] . ' ' . $teacher['degree'])) ?>">
+                    <?= e($teacher['dept']) ?><small><?= e($teacher['degree']) ?></small>
+                    <?php if ($duties !== []): ?>
+                        <ul class="duty-list" title="หน้าที่รับผิดชอบจาก RVC-ONE">
+                            <?php foreach ($duties as $duty): ?><li><?= e(UserSync::dutyLabel($duty)) ?></li><?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                </td>
                 <td data-text="<?= e($skillText) ?>">
                     <div class="tags">
                         <?php foreach ($teacher['skills'] as $skill): ?>

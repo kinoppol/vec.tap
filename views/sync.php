@@ -126,6 +126,31 @@ $lastOk = $state['last_ok'] ?? null;
     </dl>
 </section>
 
+<?php if ($coverage !== null): ?>
+<section class="card stack sync-coverage">
+    <header class="card-head"><strong>ข้อมูลที่ได้รับจาก RVC-ONE</strong></header>
+    <?php if ($dataVersionPending): ?>
+        <div class="banner warn"><span>ระบบเพิ่งเริ่มเก็บข้อมูลบุคคลครบทุกช่อง การซิงค์รอบถัดไปจะดึงทั้งหมดใหม่หนึ่งครั้งเพื่อเติมข้อมูลเดิม</span></div>
+    <?php endif; ?>
+    <p class="hint">จำนวนคนที่มีข้อมูลแต่ละช่อง จากครูและบุคลากร <?= number_format($coverage['staff']) ?> คน และนักเรียน <?= number_format($coverage['students']) ?> คนที่เชื่อม RVC-ONE แล้ว ช่องที่เป็น 0 ทั้งหมดอาจยังไม่ได้เปิดสิทธิ์ให้แอปนี้ในหน้าแก้ไขแอปของ RVC-ONE</p>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>ข้อมูล</th><th>ครูและบุคลากร</th><th>นักเรียน</th></tr></thead>
+            <tbody>
+            <?php foreach ($coverage['fields'] as $field): ?>
+                <tr>
+                    <td><?= e($field['label']) ?></td>
+                    <?php foreach (['staff', 'students'] as $kind): ?>
+                        <td class="<?= $field[$kind] === 0 && $coverage[$kind] > 0 ? 'muted' : '' ?>"><?= $field[$kind] === null ? '—' : number_format($field[$kind]) ?></td>
+                    <?php endforeach; ?>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</section>
+<?php endif; ?>
+
 <section class="card">
     <header class="card-head"><strong>ประวัติการซิงค์</strong></header>
     <div class="table-wrap">

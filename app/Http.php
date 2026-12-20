@@ -1103,7 +1103,7 @@ function print_options(string $kind, array $groups, array $teachers, array $room
                 'key' => 'teacher_id',
                 'label' => (string) $teacher['name'],
                 'heading' => 'ตารางสอน',
-                'note' => (string) $teacher['dept'],
+                'note' => implode(' · ', array_filter([(string) ($teacher['oa_position'] ?? ''), (string) $teacher['dept']])),
                 'lunch' => 0,
             ];
         }
@@ -1884,6 +1884,8 @@ function page_sync(): void
         'schools' => Repo::schools(),
         'startUrl' => RvcOne::startUrl(),
         'state' => UserSync::state($settings['school_id']),
+        'coverage' => SchoolContext::exists($settings['school_id']) ? UserSync::coverage($settings['school_id']) : null,
+        'dataVersionPending' => (int) (UserSync::state($settings['school_id'])['data_version'] ?? 0) < UserSync::DATA_VERSION,
         'result' => is_array($result) ? $result : null,
         'history' => UserSync::history(),
         'cron' => '*/30 * * * * php ' . app_root() . '/scripts/user-sync.php',

@@ -607,3 +607,5 @@ input, select, textarea { max-width: 100%; }
     .landing-nav .spacer { display: none; }
     .landing-nav .brand-light { flex: 1; min-width: 0; }
 }
+.duty-list { margin: 6px 0 0; padding-left: 16px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.sync-coverage { margin-bottom: 16px; }
