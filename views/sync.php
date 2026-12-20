@@ -148,6 +148,15 @@ $lastOk = $state['last_ok'] ?? null;
             </tbody>
         </table>
     </div>
+    <?php if ($teaching !== null): ?>
+        <p class="hint"><strong>ตารางสอน</strong> RVC-ONE ส่งมาพร้อมการเข้าสู่ระบบ เฉพาะของครูที่เข้าสู่ระบบ (ต้องเปิดสิทธิ์ timetable ให้แอปนี้)
+            <?php if ($teaching['teachers'] > 0): ?>
+                · ได้แล้วจากครู <?= number_format($teaching['teachers']) ?> คน <?= number_format($teaching['classes']) ?> รายการ ภาคเรียน <?= e(implode(', ', $teaching['terms'])) ?> ล่าสุดเมื่อ <?= e(thai_datetime((string) $teaching['last'])) ?> ดูได้ที่หน้า พิมพ์ตาราง › ตารางสอน
+            <?php else: ?>
+                · ยังไม่ได้รับจากครูคนใด
+            <?php endif; ?>
+        </p>
+    <?php endif; ?>
 </section>
 <?php endif; ?>
 

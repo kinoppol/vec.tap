@@ -1057,6 +1057,15 @@ function page_print(): void
         $targets = [$options[0]];
         $selectedId = (int) $options[0]['id'];
     }
+    $rvcTerm = null;
+    if ($kind === 'teacher') {
+        $termRow = $context['term'] ?? [];
+        $rvcTerm = trim((string) ($termRow['rms_key'] ?? ''));
+        if ($rvcTerm === '' && preg_match('#(\d)\s*/\s*(\d{4})#u', (string) ($termRow['label'] ?? ''), $match) === 1) {
+            $rvcTerm = $match[1] . '/' . $match[2];
+        }
+        $rvcTerm = $rvcTerm !== '' ? $rvcTerm : null;
+    }
     $sheets = [];
     foreach ($targets as $option) {
         $mine = [];
@@ -1073,6 +1082,7 @@ function page_print(): void
             'note' => $option['note'],
             'lunch' => $option['lunch'],
             'grid' => ScheduleEngine::lessonCells($mine, $schoolId > 0 ? Repo::timetableMaxPeriod($schoolId) : 9),
+            'rvc' => $kind === 'teacher' && $rvcTerm !== null ? RvcTimetable::forTeacher($schoolId, (int) $option['id'], $rvcTerm) : null,
         ];
     }
     $school = $schoolId > 0 ? SchoolContext::current() : null;
@@ -1885,6 +1895,7 @@ function page_sync(): void
         'startUrl' => RvcOne::startUrl(),
         'state' => UserSync::state($settings['school_id']),
         'coverage' => SchoolContext::exists($settings['school_id']) ? UserSync::coverage($settings['school_id']) : null,
+        'teaching' => SchoolContext::exists($settings['school_id']) ? RvcTimetable::summary($settings['school_id']) : null,
         'dataVersionPending' => (int) (UserSync::state($settings['school_id'])['data_version'] ?? 0) < UserSync::DATA_VERSION,
         'result' => is_array($result) ? $result : null,
         'history' => UserSync::history(),

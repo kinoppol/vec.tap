@@ -113,8 +113,27 @@ final class Auth
         if ((int) ($user['is_active'] ?? 1) !== 1) {
             return 'บัญชีนี้ถูกระงับการใช้งาน';
         }
+        self::refreshFromRvcOne($oaUser);
         self::start($user);
         return null;
+    }
+
+    /**
+     * ข้อมูลจาก verify_token ใหม่กว่ารอบซิงค์ จึงอัปเดตข้อมูลครูและเก็บตารางสอนทุกครั้งที่เข้าสู่ระบบ
+     * ถ้าเก็บไม่สำเร็จ ยังให้เข้าสู่ระบบได้ตามปกติ
+     */
+    private static function refreshFromRvcOne(array $oaUser): void
+    {
+        $schoolId = RvcOne::schoolId();
+        if (($oaUser['user_type'] ?? 'staff') === 'student' || !SchoolContext::exists($schoolId)) {
+            return;
+        }
+        try {
+            UserSync::upsertStaff($schoolId, $oaUser);
+            RvcTimetable::capture($schoolId, $oaUser);
+        } catch (Throwable $exception) {
+            app_log('RvcOne refresh ' . $exception::class . ' ' . $exception->getMessage());
+        }
     }
 
     /** หา/สร้างบัญชีให้ผู้ใช้ RVC-ONE ที่เข้าครั้งแรก: จับคู่อีเมลกับบัญชีเดิม หรือจับคู่กับครู แล้วสร้างบัญชีครู */

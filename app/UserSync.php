@@ -173,6 +173,10 @@ final class UserSync
                 self::upsertStudent($schoolId, $user, $counts);
             } elseif ($type === 'staff') {
                 self::upsertStaff($schoolId, $user, $counts);
+                // ถ้า users.php ส่ง timetable มาด้วย (เมื่อแอปได้สิทธิ์ timetable) เก็บตารางสอนของทุกคนในรอบนี้เลย
+                if (is_array($user['timetable'] ?? null) && RvcTimetable::capture($schoolId, $user)) {
+                    $counts['timetables'] = ($counts['timetables'] ?? 0) + 1;
+                }
             } else {
                 $counts['skipped']++;
             }
@@ -482,7 +486,7 @@ final class UserSync
             'ซิงค์แล้ว %d หน้า: ครูและบุคลากร เพิ่ม %d อัปเดต %d · นักเรียน เพิ่ม %d อัปเดต %d · ถูกระงับ %d · ข้าม %d',
             $counts['pages'], $counts['staff_added'], $counts['staff_updated'],
             $counts['students_added'], $counts['students_updated'], $counts['suspended'], $counts['skipped']
-        );
+        ) . (!empty($counts['timetables']) ? ' · ตารางสอน ' . (int) $counts['timetables'] . ' คน' : '');
     }
 
     public static function history(int $limit = 20): array
