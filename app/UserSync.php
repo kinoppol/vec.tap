@@ -13,7 +13,8 @@ final class UserSync
     private const MAX_ATTEMPTS = 3;
     private const MAX_PAGES = 2000;
     /** เพิ่มเมื่อเริ่มเก็บช่องใหม่: รอบถัดไปจะดึงทั้งหมดใหม่ครั้งเดียวเพื่อเติมข้อมูลเก่า */
-    public const DATA_VERSION = 2;
+    // 2 = ข้อมูลบุคคลครบทุกช่อง, 3 = users.php เริ่มส่ง timetable
+    public const DATA_VERSION = 3;
 
     /** @var array<string, list<int>> ชื่อที่ตัดคำนำหน้าแล้ว => id ครูที่ยังไม่เชื่อม RVC-ONE */
     private static array $nameIndex = [];

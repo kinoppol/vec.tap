@@ -130,7 +130,7 @@ $lastOk = $state['last_ok'] ?? null;
 <section class="card stack sync-coverage">
     <header class="card-head"><strong>ข้อมูลที่ได้รับจาก RVC-ONE</strong></header>
     <?php if ($dataVersionPending): ?>
-        <div class="banner warn"><span>ระบบเพิ่งเริ่มเก็บข้อมูลบุคคลครบทุกช่อง การซิงค์รอบถัดไปจะดึงทั้งหมดใหม่หนึ่งครั้งเพื่อเติมข้อมูลเดิม</span></div>
+        <div class="banner warn"><span>ระบบเริ่มเก็บข้อมูลใหม่จาก RVC-ONE (ข้อมูลบุคคลครบทุกช่องและตารางสอน) การซิงค์รอบถัดไปจะดึงทั้งหมดใหม่หนึ่งครั้งเพื่อเติมข้อมูลของทุกคน หน้าแรกอาจใช้เวลาหลายนาทีเพราะ RVC-ONE ดึงข้อมูลจาก RMS ใหม่ก่อน</span></div>
     <?php endif; ?>
     <p class="hint">จำนวนคนที่มีข้อมูลแต่ละช่อง จากครูและบุคลากร <?= number_format($coverage['staff']) ?> คน และนักเรียน <?= number_format($coverage['students']) ?> คนที่เชื่อม RVC-ONE แล้ว ช่องที่เป็น 0 ทั้งหมดอาจยังไม่ได้เปิดสิทธิ์ให้แอปนี้ในหน้าแก้ไขแอปของ RVC-ONE</p>
     <div class="table-wrap">
