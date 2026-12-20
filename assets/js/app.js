@@ -177,8 +177,10 @@
     };
 
     document.addEventListener("submit", (event) => {
-        const form = event.target.closest("form[data-confirm]");
-        if (form && !window.confirm(form.dataset.confirm || "ยืนยัน?")) {
+        const button = event.submitter && event.submitter.dataset.confirm ? event.submitter : null;
+        const form = button ? null : event.target.closest("form[data-confirm]");
+        const message = button ? button.dataset.confirm : form?.dataset.confirm;
+        if ((button || form) && !window.confirm(message || "ยืนยัน?")) {
             event.preventDefault();
         }
     });

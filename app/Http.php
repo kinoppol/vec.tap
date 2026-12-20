@@ -393,7 +393,32 @@ function page_schedule(): void
         'term' => $context['term'],
         'scheduleLimited' => $scheduleLimited,
         'model' => $model,
+        'rvc' => schedule_rvc_counts($schoolId, $context['term'], $model),
+        'canEditAll' => ScheduleActions::canEdit($user),
     ]);
+}
+
+/** จำนวนคาบจาก RVC-ONE ของภาคเรียนและของกลุ่มที่เปิดอยู่ ใช้ตัดสินว่าจะแสดงปุ่มลงตารางจาก RVC-ONE หรือไม่ */
+function schedule_rvc_counts(int $schoolId, ?array $term, ?array $model): array
+{
+    $termKey = is_array($term) ? RvcTimetable::termKeyFor(schedule_term_row($schoolId, (int) $term['id']) ?? $term) : null;
+    if ($termKey === null) {
+        return ['term' => 0, 'group' => 0, 'key' => null];
+    }
+    $code = trim((string) ($model['group']['rms_group_code'] ?? ''));
+    return [
+        'term' => RvcTimetable::countFor($schoolId, $termKey),
+        'group' => $code !== '' ? RvcTimetable::countFor($schoolId, $termKey, $code) : 0,
+        'key' => $termKey,
+    ];
+}
+
+function schedule_term_row(int $schoolId, int $termId): ?array
+{
+    $statement = Database::pdo()->prepare('SELECT * FROM terms WHERE id = :id AND school_id = :school_id');
+    $statement->execute(['id' => $termId, 'school_id' => $schoolId]);
+    $row = $statement->fetch();
+    return $row ?: null;
 }
 
 function schedule_hour_value(string $value): int
@@ -453,6 +478,21 @@ function page_schedule_post(): void
     $arg3 = $parts[3] ?? '';
     $arg4 = $parts[4] ?? '';
     $ajax = wants_json();
+    if ($name === 'rvc_group' || $name === 'rvc_term') {
+        if ($name === 'rvc_term' && !ScheduleActions::canEdit($user)) {
+            flash('ลงตารางทั้งภาคเรียนได้เฉพาะผู้ดูแลระบบและผู้จัดตาราง', 'err');
+            redirect($back);
+        }
+        try {
+            $termRow = schedule_term_row($schoolId, $termId) ?? throw new RuntimeException('ไม่พบภาคเรียนของกลุ่มนี้');
+            $result = RvcTimetable::placeOnBoard($schoolId, $termRow, post_string('replace') === '1', $name === 'rvc_group' ? $groupId : null);
+            flash(RvcTimetable::placeSummary($result));
+        } catch (RuntimeException $exception) {
+            flash($exception->getMessage(), 'err');
+        }
+        unset($_SESSION['pick'], $_SESSION['selected_entry']);
+        redirect($back);
+    }
     $editable = ['pick', 'clear_pick', 'add', 'toggle', 'remove', 'reset', 'run', 'apply', 'move', 'resize', 'assign', 'hours'];
     if (in_array($name, $editable, true) && !ScheduleActions::canSchedule($user, $schoolId, $groupId)) {
         if ($ajax) {
@@ -1057,15 +1097,9 @@ function page_print(): void
         $targets = [$options[0]];
         $selectedId = (int) $options[0]['id'];
     }
-    $rvcTerm = null;
-    if ($kind === 'teacher') {
-        $termRow = $context['term'] ?? [];
-        $rvcTerm = trim((string) ($termRow['rms_key'] ?? ''));
-        if ($rvcTerm === '' && preg_match('#(\d)\s*/\s*(\d{4})#u', (string) ($termRow['label'] ?? ''), $match) === 1) {
-            $rvcTerm = $match[1] . '/' . $match[2];
-        }
-        $rvcTerm = $rvcTerm !== '' ? $rvcTerm : null;
-    }
+    $rvcTerm = $kind === 'teacher' && is_array($context['term'] ?? null)
+        ? RvcTimetable::termKeyFor(schedule_term_row($schoolId, (int) $context['term']['id']) ?? $context['term'])
+        : null;
     $sheets = [];
     foreach ($targets as $option) {
         $mine = [];

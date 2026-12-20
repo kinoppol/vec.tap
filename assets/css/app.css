@@ -612,3 +612,8 @@ input, select, textarea { max-width: 100%; }
 .rvc-sheet { margin: 16px 0; }
 .rvc-sheet .card-head small { font-weight: 400; }
 @media print { .rvc-sheet { display: none !important; } }
+.rvc-import { border-top: 1px solid var(--line); padding-top: 8px; }
+.rvc-import summary { cursor: pointer; font-weight: 600; color: var(--pink); }
+.rvc-import-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.rvc-import-form .hint { margin: 0; }
+.rvc-import-form .inline { flex-wrap: wrap; }
