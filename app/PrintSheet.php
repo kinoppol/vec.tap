@@ -232,6 +232,13 @@ final class PrintSheet
         return '';
     }
 
+    /** รหัสวิชาปกติยาว 10 ตัว (21901-2001) ยาวกว่านั้นย่อตัวอักษรให้พอดีช่อง คืน HTML ที่ escape แล้ว */
+    public static function fitCode(string $code): string
+    {
+        $length = mb_strlen(trim($code));
+        return $length > 10 ? '<span style="font-size:' . round(max(0.4, 10 / $length), 2) . 'em">' . e(trim($code)) . '</span>' : e(trim($code));
+    }
+
     private static function deptKey(string $dept): string
     {
         $dept = preg_replace('/\s+/u', '', $dept) ?? $dept;

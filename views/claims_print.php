@@ -71,7 +71,7 @@ $grade = static fn (int $level, int $year): string => $check(isset($sum['grades'
         <tr><th colspan="3">สอนปกติ</th><th colspan="3">เบิกค่าสอน</th></tr>
         <tr><?php for ($i = 0; $i < 2; $i++): foreach ($levels as $label): ?><th><?= e($label) ?></th><?php endforeach; endfor; ?></tr>
         <?php for ($i = 0; $i < max(16, count($sum['subjects'])); $i++): $subject = $sum['subjects'][$i] ?? null; ?>
-        <tr><td class="c"><?= $subject !== null ? $i + 1 : '' ?></td><td class="c"><?= e($subject['code'] ?? '') ?></td><td class="one"><?= e($subject['name'] ?? '') ?></td><?php foreach (['normal', 'claim'] as $part): foreach (array_keys($levels) as $level): ?><td class="r"><?= $subject === null ? '' : ($subject['level'] === $level && $subject[$part] > 0 ? $subject[$part] : '-') ?></td><?php endforeach; endforeach; ?></tr>
+        <tr><td class="c"><?= $subject !== null ? $i + 1 : '' ?></td><td class="c"><?= PrintSheet::fitCode((string) ($subject['code'] ?? '')) ?></td><td class="one"><?= e($subject['name'] ?? '') ?></td><?php foreach (['normal', 'claim'] as $part): foreach (array_keys($levels) as $level): ?><td class="r"><?= $subject === null ? '' : ($subject['level'] === $level && $subject[$part] > 0 ? $subject[$part] : '-') ?></td><?php endforeach; endforeach; ?></tr>
         <?php endfor; ?>
         <tr><td colspan="3" class="r">รวมจำนวนชั่วโมง</td><?php foreach (['normal', 'claim'] as $part): foreach (array_keys($levels) as $level): ?><td class="r"><?= $num($sum[$part][$level]) ?></td><?php endforeach; endforeach; ?></tr>
         <tr><td colspan="3" class="r">รวมทั้งสิ้น</td><td colspan="3" class="c"><?= $num(array_sum($sum['normal'])) ?></td><td colspan="3" class="c"><?= $num(array_sum($sum['claim'])) ?></td></tr>
@@ -143,7 +143,7 @@ $grade = static fn (int $level, int $year): string => $check(isset($sum['grades'
         <?php for ($i = 0; $i < $count; $i++): $line = $lines[$index][$i] ?? null; $row = $line['row'] ?? null; $range = $line !== null ? $time($line['from']) . ' - ' . $time($line['to']) : ''; ?>
         <tr>
             <td class="c"><?= $i === 0 ? e(Overload::shortDate($day['date'])) : '' ?></td>
-            <td class="c"><?= e($row['code'] ?? '') ?></td><td class="one"><?= e($row['group'] ?? '') ?></td><td class="c"><?= $row !== null ? $row['students'] : '' ?></td><td class="r"><?= $row !== null ? number_format((float) $row['rate'], 2) : '' ?></td>
+            <td class="c"><?= PrintSheet::fitCode((string) ($row['code'] ?? '')) ?></td><td class="one"><?= e($row['group'] ?? '') ?></td><td class="c"><?= $row !== null ? $row['students'] : '' ?></td><td class="r"><?= $row !== null ? number_format((float) $row['rate'], 2) : '' ?></td>
             <td class="c"><?= $line !== null && !$line['is_claim'] ? $range : '' ?></td>
             <?php foreach (array_keys($levels) as $level): ?><td class="c"><?= $line !== null && !$line['is_claim'] && $row['level'] === $level ? $num($line['hours']) : '' ?></td><?php endforeach; ?>
             <td class="c"><?= $line !== null && $line['is_claim'] ? $range : '' ?></td>

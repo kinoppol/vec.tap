@@ -118,7 +118,7 @@ $kindQuery = 'kind=' . rawurlencode($kind) . $termQuery;
                                     <td></td><th class="is-total">รวม</th><th><?= $total['t'] ?></th><th><?= $total['p'] ?></th><th><?= $total['n'] ?></th><th><?= $total['h'] ?></th>
                                 <?php else: ?>
                                     <?php $subject = $subjects[$index] ?? null; ?>
-                                    <td><?= e((string) ($subject['code'] ?? '')) ?></td><td class="is-name"><?= e((string) ($subject['name'] ?? '')) ?></td><td><?= e((string) ($subject['t'] ?? '')) ?></td><td><?= e((string) ($subject['p'] ?? '')) ?></td><td><?= e((string) ($subject['n'] ?? '')) ?></td><td><?= e((string) ($subject['h'] ?? '')) ?></td>
+                                    <td><?= PrintSheet::fitCode((string) ($subject['code'] ?? '')) ?></td><td class="is-name"><?= e((string) ($subject['name'] ?? '')) ?></td><td><?= e((string) ($subject['t'] ?? '')) ?></td><td><?= e((string) ($subject['p'] ?? '')) ?></td><td><?= e((string) ($subject['n'] ?? '')) ?></td><td><?= e((string) ($subject['h'] ?? '')) ?></td>
                                 <?php endif; ?>
                             <?php endforeach; ?>
                         </tr>
