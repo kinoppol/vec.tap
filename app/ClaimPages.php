@@ -73,6 +73,9 @@ function page_claims(): void
         $data += ['allTeachers' => $everyone, 'noDept' => array_values(array_filter($everyone, static fn (array $teacher): bool => $teacher['dept'] === '' && isset($teaching[(int) $teacher['id']]))), 'delegates' => Claims::delegates($schoolId), 'rvcHolidays' => Claims::rvcHolidays($schoolId), 'holidays' => array_filter(Claims::holidays($schoolId), static fn (string $date): bool => $date >= date('Y-m-d', strtotime(($term['start_date'] ?: date('Y-m-d')) . ' -7 days')), ARRAY_FILTER_USE_KEY), 'posts' => PrintSheet::posts($teachers, $dept)];
     } elseif ($period !== null && $data['started']) {
         $data['doc'] = Claims::documents($schoolId, $term, $period);
+        if ($tab === 'summary') {
+            $data['periodDocs'] = array_map(static fn (array $item): array => ['period' => $item, 'doc' => $item === $period ? $data['doc'] : Claims::documents($schoolId, $term, $item)], $periods);
+        }
         if ($tab === 'changes') {
             $data += claims_changes_data($schoolId, $term, $period, $dept);
         } elseif ($tab === 'groups') {
@@ -173,7 +176,7 @@ function page_claims_post(): void
         };
         $needOpen = static function () use ($period): array {
             if ($period === null || $period['closed_at'] !== null) {
-                throw new RuntimeException($period === null ? 'ไม่พบงวดเบิก' : 'งวดนี้ปิดแล้ว ต้องเปิดงวดก่อนจึงแก้ได้');
+                throw new RuntimeException($period === null ? 'ไม่พบงวดเบิก' : 'งวดนี้ปิดแล้ว ต้องยกเลิกการปิดงวดก่อนจึงแก้ได้');
             }
             return $period;
         };

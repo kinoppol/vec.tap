@@ -53,12 +53,47 @@ $tabs = ['summary' => ['สรุปและพิมพ์', 'bi-printer'], 'c
 <div class="banner warn">ภาคเรียนนี้ยังไม่มีวันเปิดภาคเรียน จึงนับสัปดาห์ไม่ได้<?= $admin ? ' ซิงค์จาก RVC-ONE ที่ ตั้งค่า › ซิงค์ RVC-ONE หรือกรอกเองที่แท็บตั้งค่า' : ' ให้ผู้ดูแลซิงค์จาก RVC-ONE หรือตั้งค่าให้' ?></div>
 <?php return; endif; ?>
 <?php if ($dept === ''): ?><p class="empty">ยังไม่มีครูที่ระบุแผนก ซิงค์ข้อมูลครูจาก RVC-ONE ก่อน</p><?php return; endif; ?>
-<?php if ($closed): ?><div class="banner ok">งวดนี้ปิดเมื่อ <?= e(thai_datetime((string) $period['closed_at'])) ?> เอกสารเป็นฉบับที่เก็บไว้ แก้ไขไม่ได้<?= $admin ? '' : ' ถ้าต้องแก้ให้ผู้ดูแลหรืองานวิชาการเปิดงวด' ?></div><?php endif; ?>
+<?php if ($closed): ?><div class="banner ok">งวดนี้ปิดเมื่อ <?= e(thai_datetime((string) $period['closed_at'])) ?> เอกสารเป็นฉบับที่เก็บไว้ แก้ไขไม่ได้<?= $admin ? '' : ' ถ้าต้องแก้ให้ผู้ดูแลหรืองานวิชาการยกเลิกการปิดงวด' ?></div><?php endif; ?>
 <?php if ($period === null && $tab !== 'summary'): ?><p class="empty">สร้างงวดเบิกที่แท็บสรุปและพิมพ์ก่อน</p><?php return; endif; ?>
 
 <?php if ($tab === 'summary'): ?>
+    <?php if ($periods !== []): ?>
+    <section class="card">
+        <header class="card-head"><strong>งวดเบิกทั้งหมด</strong><a class="btn" href="#new-period"><i class="bi bi-plus-lg"></i> สร้างงวดใหม่</a></header>
+        <p class="hint">ทำหลายงวดพร้อมกันได้ ไม่ต้องปิดงวดก่อนหน้า ปิดงวดเมื่อเอกสารเรียบร้อยแล้วเพื่อเก็บฉบับที่พิมพ์ไว้</p>
+        <div class="table-wrap"><table>
+            <thead><tr><th>งวด</th><th>สถานะ</th><th class="num">คาบเบิก</th><th class="num">จำนวนเงิน</th><th></th></tr></thead>
+            <tbody>
+            <?php foreach ($periodDocs as $item): ?>
+                <?php
+                $row = $item['period'];
+                $id = (int) $row['id'];
+                $weeks = (int) $row['week_from'] . '–' . (int) $row['week_to'];
+                $warn = array_sum(array_map(static fn (array $person): int => array_sum(array_map(static fn (array $week): int => count($week['warnings']), $person['weeks'])), $item['doc']['people']));
+                ?>
+                <tr class="<?= $id === $periodId ? 'is-current' : '' ?>">
+                    <td><a href="<?= $link(['tab' => 'summary', 'period' => $id]) ?>"><strong>สัปดาห์ที่ <?= $weeks ?></strong></a><small><?= e(Overload::shortDate($item['doc']['start']) . ' ถึง ' . Overload::shortDate($item['doc']['end'])) ?></small></td>
+                    <td><?php if ($row['closed_at'] !== null): ?><span class="tone-ok"><i class="bi bi-lock"></i> ปิดแล้ว</span><?php else: ?>กำลังทำ<?php if ($warn > 0): ?><small class="tone-danger"><?= $warn ?> จุดที่ควรตรวจ</small><?php endif; ?><?php endif; ?></td>
+                    <td class="num"><?= array_sum(array_map(static fn (array $person): int => (int) array_sum($person['summary']['claim']), $item['doc']['people'])) ?></td>
+                    <td class="num"><?= $money((float) $item['doc']['total']) ?></td>
+                    <td><div class="row-actions">
+                        <?php if ($id !== $periodId): ?><a class="btn" href="<?= $link(['tab' => 'summary', 'period' => $id]) ?>">ดูข้อมูล</a><?php endif; ?>
+                        <a class="btn" href="<?= e(url('/claims/print?period=' . $id)) ?>"><i class="bi bi-printer"></i> พิมพ์</a>
+                        <?php if ($row['closed_at'] === null): ?>
+                            <a class="btn" href="<?= $link(['tab' => 'summary', 'period' => $id]) ?>#edit-period">แก้ไข</a>
+                            <form method="post" action="<?= $action ?>" data-confirm="ปิดงวดสัปดาห์ที่ <?= $weeks ?>? <?= $warn > 0 ? 'ยังมี ' . $warn . ' จุดที่ควรตรวจ ' : '' ?>หลังปิดแล้วแก้การลา สอนแทน และการแบ่งคาบของงวดนี้ไม่ได้"><?= $hidden('close', ['period' => $id]) ?><button class="btn btn-line" type="submit"><i class="bi bi-lock"></i> ปิดงวด</button></form>
+                            <form method="post" action="<?= $action ?>" data-confirm="ลบงวดสัปดาห์ที่ <?= $weeks ?>?"><?= $hidden('period_delete', ['period' => $id]) ?><button class="btn btn-danger" type="submit">ลบ</button></form>
+                        <?php elseif ($admin): ?>
+                            <form method="post" action="<?= $action ?>" data-confirm="ยกเลิกการปิดงวดสัปดาห์ที่ <?= $weeks ?> เพื่อแก้ไข? เอกสารฉบับที่เก็บไว้จะถูกแทนด้วยการคำนวณใหม่"><?= $hidden('reopen', ['period' => $id]) ?><button class="btn" type="submit"><i class="bi bi-unlock"></i> ยกเลิกการปิดงวด</button></form>
+                        <?php endif; ?>
+                    </div></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table></div>
+    </section>
+    <?php endif; ?>
     <?php if ($period !== null): ?>
-    <?php $warn = array_sum(array_map(static fn (array $person): int => array_sum(array_map(static fn (array $week): int => count($week['warnings']), $person['weeks'])), $doc['people'])); ?>
     <section class="card">
         <header class="card-head">
             <strong>สัปดาห์ที่ <?= $doc['week_from'] ?>–<?= $doc['week_to'] ?> · <?= e(Overload::shortDate($doc['start'])) ?> ถึง <?= e(Overload::shortDate($doc['end'])) ?></strong>
@@ -86,20 +121,12 @@ $tabs = ['summary' => ['สรุปและพิมพ์', 'bi-printer'], 'c
             <tfoot><tr><th colspan="3">รวม <?= e(Overload::bahtText((float) $doc['total'])) ?></th><th class="num"><?= $money((float) $doc['total']) ?></th><th colspan="2"></th></tr></tfoot>
         </table></div>
         <?php endif; ?>
-        <div class="row-actions claim-close">
-            <?php if (!$closed): ?>
-                <form method="post" action="<?= $action ?>" data-confirm="ปิดงวดนี้? <?= $warn > 0 ? 'ยังมี ' . $warn . ' จุดที่ควรตรวจ ' : '' ?>หลังปิดแล้วแก้การลา สอนแทน และการแบ่งคาบของงวดนี้ไม่ได้"><?= $hidden('close') ?><button class="btn btn-line" type="submit"><i class="bi bi-lock"></i> ปิดงวด</button></form>
-                <form method="post" action="<?= $action ?>" data-confirm="ลบงวดเบิกนี้?"><?= $hidden('period_delete') ?><button class="btn btn-danger" type="submit">ลบงวด</button></form>
-            <?php elseif ($admin): ?>
-                <form method="post" action="<?= $action ?>" data-confirm="เปิดงวดนี้ให้แก้ไข? เอกสารฉบับที่เก็บไว้จะถูกแทนด้วยการคำนวณใหม่"><?= $hidden('reopen') ?><button class="btn" type="submit"><i class="bi bi-unlock"></i> เปิดงวด</button></form>
-            <?php endif; ?>
-        </div>
     </section>
     <?php endif; ?>
     <?php $last = $periods !== [] ? (int) $periods[count($periods) - 1]['week_to'] : 0; ?>
-    <?php foreach ($period !== null && !$closed ? ['แก้ไขงวดนี้' => $period, 'สร้างงวดใหม่' => null] : ['สร้างงวดใหม่' => null] as $title => $item): ?>
-    <section class="card">
-        <header class="card-head"><strong><?= $title ?></strong></header>
+    <?php foreach ($period !== null && !$closed ? ['แก้ไขงวดสัปดาห์ที่ ' . (int) $period['week_from'] . '–' . (int) $period['week_to'] => $period, 'สร้างงวดใหม่' => null] : ['สร้างงวดใหม่' => null] as $title => $item): ?>
+    <section class="card" id="<?= $item === null ? 'new-period' : 'edit-period' ?>">
+        <header class="card-head"><strong><?= e($title) ?></strong></header>
         <form method="post" action="<?= $action ?>" class="claim-form">
             <?= $hidden('period', ['period' => (int) ($item['id'] ?? 0)]) ?>
             <label>ตั้งแต่สัปดาห์ที่<input type="number" name="week_from" min="1" max="30" required value="<?= (int) ($item['week_from'] ?? $last + 1) ?>"></label>

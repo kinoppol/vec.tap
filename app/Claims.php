@@ -171,7 +171,7 @@ final class Claims
             $start = Overload::monday((string) $term['start_date'], (int) $period['week_from']);
             $end = Overload::addDays(Overload::monday((string) $term['start_date'], (int) $period['week_to']), 6);
             if ($period['closed_at'] !== null && $date >= $start && $date <= $end) {
-                throw new RuntimeException("งวดสัปดาห์ที่ {$period['week_from']}–{$period['week_to']} ของ{$teacher['dept']}ปิดแล้ว ต้องเปิดงวดก่อนจึงแก้ข้อมูลของวันที่ " . Overload::shortDate($date) . ' ได้');
+                throw new RuntimeException("งวดสัปดาห์ที่ {$period['week_from']}–{$period['week_to']} ของ{$teacher['dept']}ปิดแล้ว ต้องยกเลิกการปิดงวดก่อนจึงแก้ข้อมูลของวันที่ " . Overload::shortDate($date) . ' ได้');
             }
         }
     }
