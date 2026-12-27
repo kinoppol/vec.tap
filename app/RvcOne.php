@@ -131,11 +131,20 @@ final class RvcOne
         return self::request('GET', '/api/users.php' . ($query !== [] ? '?' . http_build_query($query) : ''), [], $timeout);
     }
 
+    /** ข้อมูลที่ RVC-ONE ส่งต่อจาก RMS (res = people_late, lookups, …) รูปแบบผลลัพธ์เดียวกับ users() */
+    public static function rms(array $params, int $timeout): array
+    {
+        $query = array_filter($params, static fn (mixed $value): bool => $value !== null && $value !== '');
+        return self::request('GET', '/api/rms.php?' . http_build_query($query), [], $timeout);
+    }
+
     public static function errorMessage(string $error): string
     {
         return match ($error) {
             'invalid_client' => 'client_id หรือ client_secret ของ RVC-ONE ไม่ถูกต้อง หรือแอปถูกปิดใช้งาน',
             'sync_disabled' => 'RVC-ONE ยังไม่ได้เปิดสิทธิ์ User-sync API ให้แอปนี้',
+            'scope_not_allowed' => 'RVC-ONE ยังไม่ได้เปิดสิทธิ์ข้อมูลนี้ให้แอป (หน้าแก้ไขแอป แท็บการเชื่อมต่อ API)',
+            'not_migrated' => 'RVC-ONE ยังไม่ได้ปรับโครงสร้างฐานข้อมูลสำหรับข้อมูลนี้',
             'type_not_allowed' => 'RVC-ONE ไม่อนุญาตให้แอปนี้ดึงผู้ใช้ประเภทที่ขอ',
             'bad_type', 'bad_since', 'bad_cursor' => 'RVC-ONE ไม่รับพารามิเตอร์ที่ส่งไป (' . $error . ')',
             'invalid or expired token' => 'โทเคนเข้าสู่ระบบหมดอายุหรือไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่',

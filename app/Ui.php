@@ -41,6 +41,7 @@ function app_shell(string $currentPage): array
         $item('print', 'พิมพ์ตาราง', 'bi-printer'),
         $item('policies', 'นโยบายการจัดตาราง', 'bi-sliders'),
         $item('skills', 'วิเคราะห์ทักษะครู', 'bi-diagram-3'),
+        $item('leaves', 'การลาและไปราชการ', 'bi-calendar-x'),
     ];
     $system = [
         $item('data', 'ข้อมูลพื้นฐาน', 'bi-database'),
@@ -88,6 +89,7 @@ function app_shell(string $currentPage): array
             'print' => 'พิมพ์ตาราง',
             'policies' => 'นโยบายการจัดตาราง',
             'skills' => 'วิเคราะห์ทักษะครูและแบ่งรายวิชา',
+            'leaves' => 'การลาและไปราชการ',
             'data' => 'ข้อมูลพื้นฐาน',
             'sync' => 'ซิงค์ผู้ใช้ RVC-ONE',
             'users' => 'จัดการผู้ใช้',

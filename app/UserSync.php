@@ -51,8 +51,10 @@ final class UserSync
             $result['message'] = 'มีการซิงค์อีกรอบกำลังทำงานอยู่';
             return $result;
         }
+        $live = $fetch === null;
         $fetch ??= static fn (array $params, int $timeout): array => RvcOne::users($params, $timeout);
         $state = self::state($schoolId);
+        $forced = $full;
         if ((int) ($state['data_version'] ?? 0) < self::DATA_VERSION) {
             $full = true;
             $result['full'] = true;
@@ -64,7 +66,8 @@ final class UserSync
             $serverTime = self::pull($schoolId, $since, $fetch, $counts);
             // ตารางจาก RVC-ONE คือตารางสอนจริง ลงกระดานทุกรอบ รวมข้อมูลของภาคเรียนปัจจุบันที่โอนมาก่อนหน้านี้
             $board = RvcBoard::auto($schoolId, array_values(array_filter([...self::$boardTerms, RvcBoard::currentTermKey($schoolId)])));
-            $message = self::summary($counts) . ($board !== '' ? ' · ' . $board : '');
+            $leaves = $live ? RvcLeave::auto($schoolId, $forced) : '';
+            $message = self::summary($counts) . ($board !== '' ? ' · ' . $board : '') . ($leaves !== '' ? ' · ' . $leaves : '');
             self::saveState($schoolId, $serverTime, true, $message);
             Database::pdo()->prepare('UPDATE oa_sync_state SET data_version = :version WHERE school_id = :school_id')
                 ->execute(['version' => self::DATA_VERSION, 'school_id' => $schoolId]);
@@ -131,7 +134,7 @@ final class UserSync
     }
 
     /** เรียก API หนึ่งหน้า ลองซ้ำเฉพาะปัญหาเครือข่ายหรือฝั่งเซิร์ฟเวอร์ (5xx/429) */
-    private static function page(callable $fetch, array $params, int $timeout): array
+    public static function page(callable $fetch, array $params, int $timeout): array
     {
         $last = '';
         for ($attempt = 1; $attempt <= self::MAX_ATTEMPTS; $attempt++) {

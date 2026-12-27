@@ -111,6 +111,10 @@ function dispatch(): void
         page_users_post();
         return;
     }
+    if ($path === '/leaves' && $method === 'GET') {
+        page_leaves();
+        return;
+    }
     if ($path === '/sync' && $method === 'GET') {
         page_sync();
         return;
@@ -2050,6 +2054,37 @@ function page_users_post(): void
         flash($exception->getMessage(), 'err');
     }
     redirect($back);
+}
+
+/** ผู้ดูแลและผู้จัดตารางเห็นทุกคน ครูเห็นเฉพาะของตัวเอง */
+function page_leaves(): void
+{
+    $user = Auth::requireUser();
+    $schoolId = SchoolContext::id();
+    $ownOnly = !in_array($user['role'], ['superadmin', 'school_admin', 'scheduler'], true);
+    $teacherId = (int) ($user['teacher_id'] ?? 0);
+    $query = $ownOnly ? '' : trim((string) ($_GET['q'] ?? ''));
+    $state = $schoolId > 0 ? UserSync::state($schoolId) : null;
+    $ready = $state !== null && array_key_exists('leave_since', $state);
+    $current = RvcLeave::fiscalYear(date('Y-m-d'));
+    $years = $ready ? RvcLeave::years($schoolId) : [];
+    if (!in_array($current, $years, true)) {
+        $years[] = $current;
+        rsort($years);
+    }
+    $year = (int) ($_GET['year'] ?? $current);
+    if (!in_array($year, $years, true)) {
+        $year = $current;
+    }
+    render('leaves', [
+        'currentPage' => 'leaves',
+        'ownOnly' => $ownOnly,
+        'state' => $state,
+        'years' => $years,
+        'year' => $year,
+        'query' => $query,
+        'people' => $ready && (!$ownOnly || $teacherId > 0) ? RvcLeave::people($schoolId, $year, $ownOnly ? $teacherId : 0, $query) : [],
+    ]);
 }
 
 function page_sync(): void

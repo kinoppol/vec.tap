@@ -19,6 +19,7 @@ require_once __DIR__ . '/Spreadsheet.php';
 require_once __DIR__ . '/RvcOne.php';
 require_once __DIR__ . '/UserSync.php';
 require_once __DIR__ . '/RvcTimetable.php';
+require_once __DIR__ . '/RvcLeave.php';
 require_once __DIR__ . '/RvcBoard.php';
 require_once __DIR__ . '/PrintSheet.php';
 require_once __DIR__ . '/UserAdmin.php';
