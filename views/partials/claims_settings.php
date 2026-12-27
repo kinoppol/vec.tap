@@ -39,6 +39,18 @@
     <ul class="claim-list"><?php foreach ($delegates as $row): ?><li><span><?= e($row['dept'] . ' · ' . $row['name']) ?></span><form method="post" action="<?= $action ?>"><?= $hidden('delegate', ['on' => 0, 'for_dept' => $row['dept'], 'teacher_id' => (int) $row['teacher_id']]) ?><button class="btn btn-danger" type="submit">เอาออก</button></form></li><?php endforeach; ?></ul>
 </section>
 <section class="card">
+    <header class="card-head"><strong>แผนกวิชาของครู</strong><?php if ($noDept !== []): ?><span class="tone-danger">มีคาบสอนแต่ไม่มีแผนก <?= count($noDept) ?> คน</span><?php endif; ?></header>
+    <p class="hint">ใช้แผนกจาก RVC-ONE ครูที่อยู่หลายแผนกใช้แผนกแรก กำหนดเองเมื่อแผนกไม่ตรงหรือไม่มีแผนก ครูหนึ่งคนเบิกได้ในแผนกเดียว</p>
+    <?php if ($noDept !== []): ?><p>ยังไม่มีแผนก: <?= e(implode(', ', array_column($noDept, 'name'))) ?></p><?php endif; ?>
+    <form method="post" action="<?= $action ?>" class="claim-form">
+        <?= $hidden('teacher_dept') ?>
+        <label>ครู<select name="teacher_id" required><option value="">เลือกครู</option><?php foreach ($allTeachers as $teacher): ?><option value="<?= (int) $teacher['id'] ?>"><?= e($teacher['name'] . ' · ' . ($teacher['dept'] !== '' ? $teacher['dept'] : 'ไม่มีแผนก')) ?></option><?php endforeach; ?></select></label>
+        <label>แผนกวิชา<select name="for_dept" required><option value="">เลือกแผนก</option><?php foreach ($depts as $item): ?><option value="<?= e($item) ?>"><?= e($item) ?></option><?php endforeach; ?></select></label>
+        <button class="btn" type="submit">กำหนดแผนก</button>
+    </form>
+    <ul class="claim-list"><?php foreach ($allTeachers as $teacher): ?><?php if (trim((string) ($teacher['claim_dept'] ?? '')) !== ''): ?><li><span><?= e($teacher['name'] . ' · ' . $teacher['dept']) ?></span><form method="post" action="<?= $action ?>"><?= $hidden('teacher_dept', ['teacher_id' => (int) $teacher['id'], 'for_dept' => '']) ?><button class="btn" type="submit">ใช้แผนกจาก RVC-ONE</button></form></li><?php endif; ?><?php endforeach; ?></ul>
+</section>
+<section class="card">
     <header class="card-head"><strong>วันหยุด</strong></header>
     <p class="hint">วันหยุดจาก RVC-ONE ขึ้นให้เองหลังซิงค์ เพิ่มเองเฉพาะวันที่ยังไม่มีในรายการ</p>
     <form method="post" action="<?= $action ?>" class="claim-form">

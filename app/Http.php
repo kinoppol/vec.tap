@@ -1314,10 +1314,10 @@ function print_options(string $kind, array $groups, array $teachers, array $room
                 'info' => [
                     'ผู้สอน' => (string) $teacher['name'],
                     'วุฒิการศึกษา' => (string) $teacher['degree'],
-                    'แผนกวิชา' => (string) $teacher['dept'],
+                    'แผนกวิชา' => PrintSheet::dept($teacher),
                     'หน้าที่พิเศษ' => implode(', ', array_map([PrintSheet::class, 'dutyText'], UserSync::duties($teacher['oa_duties'] ?? null))),
                 ],
-                'dept' => (string) $teacher['dept'],
+                'dept' => PrintSheet::dept($teacher),
             ];
         }
         foreach ($lessons as $lesson) {
@@ -1366,7 +1366,7 @@ function print_options(string $kind, array $groups, array $teachers, array $room
         }
         return $options;
     }
-    $depts = array_column($teachers, 'dept', 'id');
+    $depts = array_combine(array_column($teachers, 'id'), array_map([PrintSheet::class, 'dept'], $teachers));
     foreach ($groups as $group) {
         $options[] = [
             'id' => (int) $group['id'],

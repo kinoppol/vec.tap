@@ -68,7 +68,9 @@ function page_claims(): void
     $data = ['dept' => $dept, 'periods' => $periods, 'period' => $period, 'settings' => $settings, 'started' => !empty($term['start_date'])] + $data;
     if ($tab === 'settings') {
         $teachers = Repo::teachers($schoolId);
-        $data += ['allTeachers' => $teachers, 'delegates' => Claims::delegates($schoolId), 'rvcHolidays' => Claims::rvcHolidays($schoolId), 'holidays' => array_filter(Claims::holidays($schoolId), static fn (string $date): bool => $date >= date('Y-m-d', strtotime(($term['start_date'] ?: date('Y-m-d')) . ' -7 days')), ARRAY_FILTER_USE_KEY), 'posts' => PrintSheet::posts($teachers, $dept)];
+        $everyone = Claims::allTeachers($schoolId);
+        $teaching = Claims::lessons($schoolId, $term);
+        $data += ['allTeachers' => $everyone, 'noDept' => array_values(array_filter($everyone, static fn (array $teacher): bool => $teacher['dept'] === '' && isset($teaching[(int) $teacher['id']]))), 'delegates' => Claims::delegates($schoolId), 'rvcHolidays' => Claims::rvcHolidays($schoolId), 'holidays' => array_filter(Claims::holidays($schoolId), static fn (string $date): bool => $date >= date('Y-m-d', strtotime(($term['start_date'] ?: date('Y-m-d')) . ' -7 days')), ARRAY_FILTER_USE_KEY), 'posts' => PrintSheet::posts($teachers, $dept)];
     } elseif ($period !== null && $data['started']) {
         $data['doc'] = Claims::documents($schoolId, $term, $period);
         if ($tab === 'changes') {
@@ -126,7 +128,7 @@ function claims_changes_data(int $schoolId, array $term, array $period, string $
     return [
         'away' => $away, 'received' => $received, 'from' => $from, 'to' => $to,
         'typedAbsences' => Claims::typedAbsences($schoolId, $dept, $from, $to),
-        'deptTeachers' => Claims::teachersOf($schoolId, $dept), 'allTeachers' => Repo::teachers($schoolId),
+        'deptTeachers' => Claims::teachersOf($schoolId, $dept), 'allTeachers' => Claims::allTeachers($schoolId),
         'edit' => (string) ($_GET['lesson'] ?? ''),
     ];
 }
@@ -147,14 +149,14 @@ function page_claims_post(): void
         }
         $termId = (int) $term['id'];
         $action = post_string('action');
-        if (in_array($action, ['settings', 'holiday', 'delegate', 'reopen'], true)) {
+        if (in_array($action, ['settings', 'holiday', 'delegate', 'teacher_dept', 'reopen'], true)) {
             if (!$admin) {
                 throw new RuntimeException('ส่วนนี้แก้ได้เฉพาะผู้ดูแลและงานวิชาการ');
             }
         } elseif (!in_array($dept, Claims::depts($user, $schoolId), true)) {
             throw new RuntimeException('ไม่มีสิทธิ์ทำเอกสารเบิกของแผนกนี้');
         }
-        if (!in_array($action, ['settings', 'holiday', 'delegate'], true) && empty($term['start_date'])) {
+        if (!in_array($action, ['settings', 'holiday', 'delegate', 'teacher_dept'], true) && empty($term['start_date'])) {
             throw new RuntimeException('ตั้งวันเปิดภาคเรียนก่อน');
         }
         $period = $periodId > 0 ? Claims::period($schoolId, $periodId) : null;
@@ -288,6 +290,10 @@ function page_claims_post(): void
             case 'delegate':
                 Claims::setDelegate($schoolId, post_string('for_dept'), (int) post_string('teacher_id'), post_string('on') === '1');
                 flash('บันทึกตัวแทนแผนกแล้ว');
+                break;
+            case 'teacher_dept':
+                Claims::setTeacherDept($schoolId, (int) post_string('teacher_id'), post_string('for_dept'));
+                flash('บันทึกแผนกของครูแล้ว');
                 break;
             default:
                 throw new RuntimeException('คำสั่งไม่ถูกต้อง');

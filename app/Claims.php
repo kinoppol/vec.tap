@@ -50,7 +50,9 @@ final class Claims
     /** @return list<string> */
     public static function allDepts(int $schoolId): array
     {
-        return self::run("SELECT DISTINCT TRIM(dept) AS d FROM teachers WHERE school_id = :school_id AND is_active = 1 AND TRIM(dept) <> '' ORDER BY d", ['school_id' => $schoolId])->fetchAll(PDO::FETCH_COLUMN);
+        $depts = array_values(array_unique(array_filter(array_column(self::allTeachers($schoolId), 'dept'))));
+        sort($depts, SORT_STRING);
+        return $depts;
     }
 
     public static function delegates(int $schoolId): array
@@ -176,14 +178,39 @@ final class Claims
 
     /* ---------- ครู ตารางสอน การลา ---------- */
 
+    /** ช่อง dept ของครูที่ได้จากคลาสนี้เป็นชื่อแผนกวิชาแผนกเดียว ไม่ใช่ข้อความรวมของ RVC-ONE */
+    private static function withDept(array $teacher): array
+    {
+        return ['dept' => trim((string) ($teacher['claim_dept'] ?? '')) ?: PrintSheet::dept($teacher)] + $teacher;
+    }
+
+    public static function allTeachers(int $schoolId): array
+    {
+        return array_map([self::class, 'withDept'], self::rows('SELECT * FROM teachers WHERE school_id = :school_id AND is_active = 1 ORDER BY name', ['school_id' => $schoolId]));
+    }
+
     public static function teacher(int $schoolId, int $id): ?array
     {
-        return self::rows('SELECT * FROM teachers WHERE school_id = :school_id AND id = :id AND is_active = 1', ['school_id' => $schoolId, 'id' => $id])[0] ?? null;
+        $row = self::rows('SELECT * FROM teachers WHERE school_id = :school_id AND id = :id AND is_active = 1', ['school_id' => $schoolId, 'id' => $id])[0] ?? null;
+        return $row !== null ? self::withDept($row) : null;
+    }
+
+    /** กำหนดแผนกของครูเอง ว่าง = กลับไปใช้แผนกจาก RVC-ONE */
+    public static function setTeacherDept(int $schoolId, int $teacherId, string $dept): void
+    {
+        $teacher = self::teacher($schoolId, $teacherId);
+        if ($teacher === null || !array_key_exists('claim_dept', $teacher)) {
+            throw new RuntimeException($teacher === null ? 'เลือกครู' : 'ต้องปรับปรุงฐานข้อมูลก่อน (ตั้งค่า › ฐานข้อมูล)');
+        }
+        if ($dept !== '' && !in_array($dept, self::allDepts($schoolId), true)) {
+            throw new RuntimeException('เลือกแผนกวิชาจากรายการ');
+        }
+        self::run('UPDATE teachers SET claim_dept = :dept WHERE school_id = :school_id AND id = :id', ['dept' => $dept !== '' ? $dept : null, 'school_id' => $schoolId, 'id' => $teacherId]);
     }
 
     public static function teachersOf(int $schoolId, string $dept): array
     {
-        return self::rows('SELECT * FROM teachers WHERE school_id = :school_id AND is_active = 1 AND TRIM(dept) = :dept ORDER BY name', ['school_id' => $schoolId, 'dept' => $dept]);
+        return array_values(array_filter(self::allTeachers($schoolId), static fn (array $teacher): bool => $teacher['dept'] === $dept));
     }
 
     /** @return array<int, list<array>> คาบของครูแต่ละคนในภาคเรียน รวมกลุ่มที่เรียนพร้อมกันแล้ว */
@@ -256,11 +283,12 @@ final class Claims
 
     public static function typedAbsences(int $schoolId, string $dept, string $from, string $to): array
     {
-        return self::rows(
-            'SELECT a.*, t.name, t.dept FROM claim_absences a JOIN teachers t ON t.id = a.teacher_id
-             WHERE a.school_id = :school_id AND TRIM(t.dept) = :dept AND a.start_date <= :to AND a.end_date >= :from ORDER BY a.start_date, t.name',
-            ['school_id' => $schoolId, 'dept' => $dept, 'from' => $from, 'to' => $to]
-        );
+        $ids = array_flip(array_column(self::teachersOf($schoolId, $dept), 'id'));
+        return array_values(array_filter(self::rows(
+            'SELECT a.*, t.name FROM claim_absences a JOIN teachers t ON t.id = a.teacher_id
+             WHERE a.school_id = :school_id AND a.start_date <= :to AND a.end_date >= :from ORDER BY a.start_date, t.name',
+            ['school_id' => $schoolId, 'from' => $from, 'to' => $to]
+        ), static fn (array $row): bool => isset($ids[$row['teacher_id']])));
     }
 
     public static function addAbsence(int $schoolId, array $term, array $teacher, int $type, string $from, string $to, int $userId): void
@@ -279,12 +307,13 @@ final class Claims
 
     public static function deleteAbsence(int $schoolId, array $term, string $dept, int $id): void
     {
-        $row = self::rows('SELECT a.*, t.dept FROM claim_absences a JOIN teachers t ON t.id = a.teacher_id WHERE a.school_id = :school_id AND a.id = :id', ['school_id' => $schoolId, 'id' => $id])[0] ?? null;
-        if ($row === null || trim((string) $row['dept']) !== $dept) {
+        $row = self::rows('SELECT * FROM claim_absences WHERE school_id = :school_id AND id = :id', ['school_id' => $schoolId, 'id' => $id])[0] ?? null;
+        $teacher = $row !== null ? self::teacher($schoolId, (int) $row['teacher_id']) : null;
+        if ($teacher === null || $teacher['dept'] !== $dept) {
             throw new RuntimeException('ไม่พบรายการลา');
         }
         for ($date = (string) $row['start_date']; $date <= $row['end_date']; $date = Overload::addDays($date, 1)) {
-            self::assertOpen($schoolId, $term, $row, $date);
+            self::assertOpen($schoolId, $term, $teacher, $date);
         }
         $changes = self::rows('SELECT id FROM teaching_changes WHERE school_id = :school_id AND teacher_id = :teacher_id AND lesson_date BETWEEN :from AND :to LIMIT 1', ['school_id' => $schoolId, 'teacher_id' => (int) $row['teacher_id'], 'from' => $row['start_date'], 'to' => $row['end_date']]);
         if ($changes !== []) {
@@ -400,11 +429,12 @@ final class Claims
 
     public static function deleteChange(int $schoolId, array $term, string $dept, int $id): void
     {
-        $row = self::rows('SELECT c.*, t.dept FROM teaching_changes c JOIN teachers t ON t.id = c.teacher_id WHERE c.school_id = :school_id AND c.term_id = :term_id AND c.id = :id', ['school_id' => $schoolId, 'term_id' => (int) $term['id'], 'id' => $id])[0] ?? null;
-        if ($row === null || trim((string) $row['dept']) !== $dept) {
+        $row = self::rows('SELECT * FROM teaching_changes WHERE school_id = :school_id AND term_id = :term_id AND id = :id', ['school_id' => $schoolId, 'term_id' => (int) $term['id'], 'id' => $id])[0] ?? null;
+        $teacher = $row !== null ? self::teacher($schoolId, (int) $row['teacher_id']) : null;
+        if ($teacher === null || $teacher['dept'] !== $dept) {
             throw new RuntimeException('ไม่พบรายการ');
         }
-        self::assertOpen($schoolId, $term, $row, (string) $row['lesson_date']);
+        self::assertOpen($schoolId, $term, $teacher, (string) $row['lesson_date']);
         $partner = $row['partner_id'] !== null ? self::teacher($schoolId, (int) $row['partner_id']) : null;
         if ($partner !== null) {
             self::assertOpen($schoolId, $term, $partner, (string) ($row['kind'] === 'swap' ? $row['other_date'] : $row['lesson_date']));

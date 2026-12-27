@@ -211,6 +211,27 @@ final class PrintSheet
         return $kind === 'room' ? array_slice($signers, 1) : $signers;
     }
 
+    /**
+     * ชื่อแผนกวิชาของครู RVC-ONE ส่งช่องแผนกรวมทุกหน่วยงานของแต่ละคน เช่น "แผนกวิชาการบัญชี, งานวัดผลและประเมินผล"
+     * อยู่หลายแผนกใช้แผนกแรก ไม่มีแผนกวิชาเลยเป็นข้อความว่าง
+     */
+    public static function dept(array $teacher): string
+    {
+        $units = array_values(array_filter(array_map(
+            static fn (string $unit): string => trim(preg_replace('/\s+/u', ' ', $unit) ?? $unit),
+            explode(',', (string) ($teacher['dept'] ?? ''))
+        ), static fn (string $unit): bool => $unit !== ''));
+        $duties = array_map(static fn (array $duty): string => trim((string) $duty['unit']), UserSync::duties($teacher['oa_duties'] ?? null));
+        foreach ([[$units, '/^แผนก/u'], [$duties, '/^แผนก/u'], [$units, '/^(ภาควิชา|สาขา|หมวดวิชา|กลุ่มวิชา)/u'], [$units, '/^(?!งาน|ฝ่าย|ศูนย์|โครงการ|สำนัก|ผู้|รอง|หัวหน้า|ครู|เจ้าหน้าที่)/u']] as [$names, $pattern]) {
+            foreach ($names as $name) {
+                if (preg_match($pattern, $name) === 1) {
+                    return $name;
+                }
+            }
+        }
+        return '';
+    }
+
     private static function deptKey(string $dept): string
     {
         $dept = preg_replace('/\s+/u', '', $dept) ?? $dept;
