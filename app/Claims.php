@@ -228,11 +228,18 @@ final class Claims
         $byTeacher = [];
         foreach (array_merge($board, print_missing_lessons($rvc, $board)) as $lesson) {
             if ((int) ($lesson['teacher_id'] ?? 0) > 0) {
-                $lesson['student_count'] = $typed[Overload::groupName((string) ($lesson['group_name'] ?? ''))] ?? $counts[(int) ($lesson['group_id'] ?? 0)] ?? 0;
+                $lesson['loose_key'] = self::looseKey((int) $lesson['teacher_id'], (string) $lesson['subject_code']);
+                $lesson['student_count'] = $typed[Overload::groupName((string) ($lesson['group_name'] ?? '')) ?: $lesson['loose_key']] ?? $counts[(int) ($lesson['group_id'] ?? 0)] ?? 0;
                 $byTeacher[(int) $lesson['teacher_id']][] = $lesson;
             }
         }
         return array_map([Overload::class, 'mergeLessons'], $byTeacher);
+    }
+
+    /** คาบที่ RVC-ONE ไม่ส่งกลุ่มเรียนมา เก็บจำนวนผู้เรียนตามครูและรหัสวิชาแทนชื่อกลุ่ม */
+    private static function looseKey(int $teacherId, string $code): string
+    {
+        return '@' . $teacherId . ':' . trim($code);
     }
 
     /** @return array<string, int> จำนวนผู้เรียนที่กรอกเอง ใช้แทนจำนวนในข้อมูลกลุ่ม */
@@ -530,6 +537,7 @@ final class Claims
         $to = Overload::addDays(Overload::monday((string) $term['start_date'], (int) $period['week_to']), 4);
         $absences = self::absences($schoolId, $from, $to);
         $counts = self::knownCounts($lessons);
+        $typed = self::groupCounts($schoolId, $termId);
         $changes = [];
         $cover = [];
         foreach (self::changes($schoolId, $termId) as $row) {
@@ -541,9 +549,10 @@ final class Claims
                 foreach (array_filter(explode(',', (string) $row['group_names'])) as $group) {
                     $groups[$group] = $counts[$group] ?? 0;
                 }
+                $loose = self::looseKey((int) $row['teacher_id'], (string) $row['subject_code']);
                 $cover[(int) $row['partner_id']][] = [
                     'key' => 'c' . $row['id'], 'date' => $row['lesson_date'], 'for' => PrintSheet::firstName((string) $row['teacher_name']), 'start' => (int) $row['start_period'], 'hours' => (int) $row['length_periods'],
-                    'code' => $row['subject_code'], 'name' => $row['subject_name'], 'level' => Overload::level((string) $row['subject_code']), 'groups' => $groups,
+                    'code' => $row['subject_code'], 'name' => $row['subject_name'], 'level' => Overload::level((string) $row['subject_code']), 'groups' => $groups, 'loose_key' => $loose, 'loose' => $typed[$loose] ?? 0,
                 ];
             }
         }

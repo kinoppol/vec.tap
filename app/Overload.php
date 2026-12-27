@@ -40,6 +40,8 @@ final class Overload
         return isset(self::LEVELS[$first]) ? $first : 0;
     }
 
+    public const NO_COUNT = ' ยังไม่มีจำนวนผู้เรียน';
+
     public static function rate(array $settings, int $level, int $students): float
     {
         $rate = (float) ($settings['rates'][$level] ?? 0);
@@ -82,11 +84,14 @@ final class Overload
                 continue;
             }
             $key = $day . '-' . $start . '-' . $code;
-            $merged[$key] ??= ['key' => $key, 'day' => $day, 'start' => $start, 'hours' => 0, 'code' => $code, 'name' => trim((string) $lesson['subject_name']), 'level' => $level, 'groups' => []];
+            $merged[$key] ??= ['key' => $key, 'day' => $day, 'start' => $start, 'hours' => 0, 'code' => $code, 'name' => trim((string) $lesson['subject_name']), 'level' => $level, 'groups' => [], 'loose_key' => '', 'loose' => 0];
             $merged[$key]['hours'] = max($merged[$key]['hours'], (int) $lesson['length_periods']);
             $group = self::groupName((string) ($lesson['group_name'] ?? ''));
             if ($group !== '') {
                 $merged[$key]['groups'][$group] = (int) ($lesson['student_count'] ?? 0);
+            } else {
+                $merged[$key]['loose_key'] = (string) ($lesson['loose_key'] ?? '');
+                $merged[$key]['loose'] = (int) ($lesson['student_count'] ?? 0);
             }
         }
         usort($merged, static fn (array $a, array $b): int => [$a['day'], $a['start'], $a['code']] <=> [$b['day'], $b['start'], $b['code']]);
@@ -109,6 +114,7 @@ final class Overload
     {
         $days = [];
         $warnings = [];
+        $missing = [];
         $holidayDays = 0;
         $holidayHours = 0;
         $taught = 0;
@@ -161,7 +167,10 @@ final class Overload
                 $used = array_merge($used, $slots);
                 $taught += $row['hours'];
                 if ($row['students'] <= 0) {
-                    $warnings[] = $row['code'] . ' ' . $row['group'] . ' ยังไม่มีจำนวนผู้เรียน';
+                    $warnings[] = trim($row['code'] . ' ' . $row['group']) . self::NO_COUNT;
+                    foreach ($row['groups'] !== [] ? $row['groups'] : array_filter([$row['loose_key']]) as $key) {
+                        $missing[] = ['key' => (string) $key, 'group' => $row['groups'] !== [] ? (string) $key : '', 'code' => $row['code'], 'name' => $row['name']];
+                    }
                 }
             }
             unset($row);
@@ -208,15 +217,15 @@ final class Overload
         } elseif ($plan !== null && $left > 0) {
             $warnings[] = "ยังเลือกคาบเบิกได้อีก {$left} คาบ";
         }
-        return ['days' => $days, 'warnings' => array_values(array_unique($warnings))] + $week;
+        return ['days' => $days, 'warnings' => array_values(array_unique($warnings)), 'missing' => $missing] + $week;
     }
 
     private static function row(array $lesson, array $settings): array
     {
-        $students = array_sum($lesson['groups']);
+        $students = $lesson['groups'] !== [] ? array_sum($lesson['groups']) : (int) ($lesson['loose'] ?? 0);
         return [
             'key' => $lesson['key'], 'code' => $lesson['code'], 'name' => $lesson['name'], 'level' => $lesson['level'],
-            'group' => implode(',', array_keys($lesson['groups'])), 'groups' => array_keys($lesson['groups']), 'students' => $students,
+            'group' => implode(',', array_keys($lesson['groups'])), 'groups' => array_keys($lesson['groups']), 'loose_key' => (string) ($lesson['loose_key'] ?? ''), 'students' => $students,
             'rate' => self::rate($settings, $lesson['level'], $students), 'start' => $lesson['start'], 'hours' => $lesson['hours'],
             'counted' => true, 'normal' => 0, 'claim' => 0, 'amount' => 0.0, 'notes' => [],
         ];

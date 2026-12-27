@@ -107,9 +107,21 @@ $tabs = ['summary' => ['สรุปและพิมพ์', 'bi-printer'], 'c
             <thead><tr><th>ครู</th><th class="num">คาบปกติ</th><th class="num">คาบเบิก</th><th class="num">จำนวนเงิน</th><th>คาบเบิกแต่ละสัปดาห์</th><th></th></tr></thead>
             <tbody>
             <?php foreach ($doc['people'] as $person): ?>
-                <?php $notes = []; foreach ($person['weeks'] as $week) { foreach ($week['warnings'] as $text) { $notes[] = 'สัปดาห์ ' . $week['no'] . ': ' . $text; } } ?>
-                <tr>
-                    <td><strong><?= e($person['name']) ?></strong><?php if ($notes !== []): ?><details class="claim-warn"><summary><i class="bi bi-exclamation-triangle"></i> <?= count($notes) ?> จุดที่ควรตรวจ</summary><?php foreach ($notes as $text): ?><div><?= e($text) ?></div><?php endforeach; ?></details><?php endif; ?></td>
+                <?php
+                $notes = [];
+                $points = 0;
+                foreach ($person['weeks'] as $week) {
+                    foreach ($week['warnings'] as $text) {
+                        $points++;
+                        // จำนวนผู้เรียนที่ขาดแสดงเป็นช่องกรอกแทนข้อความ
+                        if ($closed || !str_ends_with($text, Overload::NO_COUNT)) {
+                            $notes[] = 'สัปดาห์ ' . $week['no'] . ': ' . $text;
+                        }
+                    }
+                }
+                ?>
+                <tr id="teacher-<?= (int) $person['id'] ?>">
+                    <td><strong><?= e($person['name']) ?></strong><?php if ($points > 0): ?><details class="claim-warn"><summary><i class="bi bi-exclamation-triangle"></i> <?= $points ?> จุดที่ควรตรวจ</summary><?php foreach ($notes as $text): ?><div><?= e($text) ?></div><?php endforeach; ?><?php require app_root() . '/views/partials/claims_missing.php'; ?></details><?php endif; ?></td>
                     <td class="num"><?= array_sum($person['summary']['normal']) ?></td>
                     <td class="num"><?= array_sum($person['summary']['claim']) ?></td>
                     <td class="num"><?= $money((float) $person['summary']['total']) ?></td>
@@ -150,7 +162,7 @@ $tabs = ['summary' => ['สรุปและพิมพ์', 'bi-printer'], 'c
             <?= $hidden('groups') ?>
             <div class="claim-groups">
                 <?php $index = 0; foreach ($groups as $name => $count): ?>
-                <label class="<?= $count <= 0 ? 'is-missing' : '' ?>"><?= e((string) $name) ?><input type="hidden" name="group[<?= $index ?>]" value="<?= e((string) $name) ?>"><input type="number" min="0" max="999" name="students[<?= $index ?>]" value="<?= isset($typed[$name]) ? $typed[$name] : '' ?>" placeholder="<?= isset($typed[$name]) ? '' : ($count > 0 ? $count . ' (จากระบบ)' : 'ยังไม่มีข้อมูล') ?>" <?= $closed ? 'disabled' : '' ?>></label>
+                <label class="<?= $count <= 0 ? 'is-missing' : '' ?>"><?= e((string) ($loose[$name] ?? $name)) ?><input type="hidden" name="group[<?= $index ?>]" value="<?= e((string) $name) ?>"><input type="number" min="0" max="999" name="students[<?= $index ?>]" value="<?= isset($typed[$name]) ? $typed[$name] : '' ?>" placeholder="<?= isset($typed[$name]) ? '' : ($count > 0 ? $count . ' (จากระบบ)' : 'ยังไม่มีข้อมูล') ?>" <?= $closed ? 'disabled' : '' ?>></label>
                 <?php $index++; endforeach; ?>
             </div>
             <?php if (!$closed): ?><button class="btn btn-primary" type="submit">บันทึกจำนวนผู้เรียน</button><?php endif; ?>

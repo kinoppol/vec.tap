@@ -17,6 +17,7 @@ foreach ($doc['people'] as $item) {
         <strong><?= array_sum($person['summary']['claim']) ?> คาบ · <?= $money((float) $person['summary']['total']) ?> บาท</strong>
     </header>
     <p class="hint">คาบเบิกได้ = คาบที่สอนจริง − ภาระงานปกติ แต่ไม่เกินเพดานต่อสัปดาห์ ถ้ายังไม่เลือกเอง ระบบเลือกคาบเบิกไล่จากวันจันทร์</p>
+    <?php require app_root() . '/views/partials/claims_missing.php'; ?>
     <?php if (!$closed): ?>
     <form method="post" action="<?= $action ?>" class="claim-form">
         <?= $hidden('quota', ['teacher_id' => $teacherId]) ?>

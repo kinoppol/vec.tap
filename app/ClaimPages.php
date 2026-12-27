@@ -80,13 +80,19 @@ function page_claims(): void
             $data += claims_changes_data($schoolId, $term, $period, $dept);
         } elseif ($tab === 'groups') {
             $groups = [];
-            foreach (array_intersect_key(Claims::lessons($schoolId, $term), array_flip(array_column(Claims::teachersOf($schoolId, $dept), 'id'))) as $lessons) {
+            $loose = [];
+            $names = array_column(Claims::teachersOf($schoolId, $dept), 'name', 'id');
+            foreach (array_intersect_key(Claims::lessons($schoolId, $term), $names) as $teacherId => $lessons) {
                 foreach ($lessons as $lesson) {
                     $groups += $lesson['groups'];
+                    if ($lesson['groups'] === [] && $lesson['loose_key'] !== '') {
+                        $groups[$lesson['loose_key']] = $lesson['loose'];
+                        $loose[$lesson['loose_key']] = $lesson['code'] . ' · ' . $names[$teacherId] . ' (ไม่มีกลุ่มเรียน)';
+                    }
                 }
             }
             ksort($groups, SORT_NATURAL);
-            $data += ['groups' => $groups, 'typed' => Claims::groupCounts($schoolId, $termId)];
+            $data += ['groups' => $groups, 'loose' => $loose, 'typed' => Claims::groupCounts($schoolId, $termId)];
         } elseif ($tab === 'split') {
             $data += ['plans' => Claims::plans($schoolId, $termId), 'teacherId' => (int) ($_GET['teacher'] ?? ($data['doc']['people'][0]['id'] ?? 0))];
         }
@@ -145,6 +151,7 @@ function page_claims_post(): void
     $tab = post_string('tab');
     $periodId = (int) post_string('period');
     $back = ['term' => (int) post_string('term'), 'dept' => $dept, 'period' => $periodId, 'tab' => $tab];
+    $anchor = '';
     try {
         $term = schedule_term_row($schoolId, (int) post_string('term'));
         if ($term === null || !Claims::ready()) {
@@ -237,6 +244,8 @@ function page_claims_post(): void
                     Claims::saveGroupCount($schoolId, $termId, mb_substr($group, 0, 190), $value === '' ? null : (int) $value);
                 }
                 flash('บันทึกจำนวนผู้เรียนแล้ว');
+                $back += $tab === 'split' ? ['teacher' => (int) post_string('teacher_id')] : [];
+                $anchor = $tab === 'summary' ? '#teacher-' . (int) post_string('teacher_id') : '';
                 break;
             case 'quota':
             case 'plan':
@@ -307,7 +316,7 @@ function page_claims_post(): void
         }
         flash($exception->getMessage(), 'err');
     }
-    redirect(claims_url($back));
+    redirect(claims_url($back) . $anchor);
 }
 
 function claims_save_settings(int $schoolId, int $termId, array $term): void
