@@ -381,8 +381,13 @@ final class UserSync
     /** ตัดคำนำหน้าชื่อและช่องว่างซ้ำ ใช้จับคู่ชื่อครูเดิมกับผู้ใช้ RVC-ONE */
     public static function normalizeName(string $name): string
     {
+        return mb_strtolower(str_replace(' ', '', self::stripNamePrefix($name)));
+    }
+
+    public static function stripNamePrefix(string $name): string
+    {
         $name = trim(preg_replace('/\s+/u', ' ', $name) ?? $name);
-        $prefix = '/^(นางสาว|น\.ส\.|นาง|นาย|ว่าที่\s*ร้อยตรีหญิง|ว่าที่\s*ร้อยตรี|ว่าที่\s*ร\.ต\.(หญิง)?|ดร\.|ผศ\.|รศ\.|ศ\.|รองศาสตราจารย์(พิเศษ)?|ผู้ช่วยศาสตราจารย์|ศาสตราจารย์|mr\.?|mrs\.?|ms\.?|miss)\s*/iu';
+        $prefix = '/^(นางสาว|น\.ส\.|นาง|นาย|ว่าที่\s*ร้อยตรีหญิง|ว่าที่\s*ร้อยตรี|ว่าที่\s*ร\.ต\.(หญิง)?|ดร\.|ผ\.?ศ\.|ร\.?ศ\.|ศ\.|รองศาสตราจารย์(พิเศษ)?|ผู้ช่วยศาสตราจารย์|ศาสตราจารย์|mr\.?|mrs\.?|ms\.?|miss)\s*/iu';
         for ($i = 0; $i < 4; $i++) {
             $next = preg_replace($prefix, '', $name) ?? $name;
             if ($next === $name) {
@@ -390,7 +395,7 @@ final class UserSync
             }
             $name = trim($next);
         }
-        return mb_strtolower(str_replace(' ', '', $name));
+        return $name;
     }
 
     private static function freeNationalId(int $schoolId, string $nationalId, int $teacherId): ?string

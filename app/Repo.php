@@ -1308,7 +1308,7 @@ final class Repo
         // ครูสอนร่วมได้แถวของตัวเอง ตารางสอนและตารางห้องของแต่ละคนจึงครบ
         $sql = 'SELECT e.day_index, e.start_period, e.length_periods,
                     g.id AS group_id, g.name AS group_name, COALESCE(g.term_id, e.term_id) AS term_id,
-                    s.code AS subject_code, s.name AS subject_name,
+                    s.code AS subject_code, s.name AS subject_name, s.theory, s.practice, s.extra, p.name AS plan_name,
                     t.id AS teacher_id, t.name AS teacher_name,
                     r.id AS room_id, r.code AS room_code
              FROM (
@@ -1318,6 +1318,7 @@ final class Repo
              ) w
              JOIN timetable_entries e ON e.id = w.id
              JOIN subjects s ON s.id = e.subject_id
+             JOIN study_plans p ON p.id = s.plan_id
              LEFT JOIN student_groups g ON g.id = e.group_id
              LEFT JOIN teachers t ON t.id = COALESCE(w.teacher_id, s.teacher_id)
              LEFT JOIN rooms r ON r.id = IF(w.is_extra = 1 OR e.source = \'rvc\', w.room_id, COALESCE(w.room_id, s.room_id))

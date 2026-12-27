@@ -441,29 +441,48 @@ details pre { white-space: pre-wrap; background: #FDFBFD; padding: 10px; border-
 .print-tools .group-filter { flex: 1 1 200px; width: auto; height: 40px; min-width: 180px; max-width: 280px; }
 .print-tools .inline { align-items: center; }
 .print-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.print-sheet { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-.print-sheet header h2 { margin: 0 0 4px; font-size: 18px; }
-.print-sheet header p { margin: 0 0 12px; color: var(--muted); }
-.print-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
-.print-table th, .print-table td { border: 1px solid #E2D8E4; vertical-align: top; padding: 4px; }
-.print-table thead th { text-align: center; font-weight: 600; }
-.print-table thead small, .print-lesson small { display: block; color: var(--muted); font-weight: 400; }
-.print-table tbody th { width: 64px; text-align: left; }
-.print-lesson { display: block; }
-.print-lesson + .print-lesson { margin-top: 4px; padding-top: 4px; border-top: 1px dashed #E2D8E4; }
-.print-lesson strong { font-family: "IBM Plex Mono", monospace; font-size: 10px; }
-.print-table td.is-lunch { background: #F6F1F7; text-align: center; color: var(--muted); }
-.print-table td.is-merged { text-align: center; vertical-align: middle; }
-.print-break { font-size: 11px; }
+.print-sheet { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; overflow-x: auto; }
+/* แผ่นตารางตามแบบฟอร์มของวิทยาลัย ขนาดจริงบน A4 แนวนอน */
+.print-paper { width: 280mm; margin: 0 auto; color: #000; font-family: "Sarabun", "TH Sarabun New", Tahoma, sans-serif; font-size: 8.5pt; line-height: 1.3; }
+.print-paper table { border-collapse: collapse; table-layout: fixed; font-size: inherit; }
+.print-paper th, .print-paper td { color: #000; background: none; font-size: inherit; vertical-align: middle; }
+.print-paper p { margin: 0; }
+.print-head { display: flex; border: 1px solid #000; }
+.print-info { flex: 0 0 71mm; box-sizing: border-box; padding: 1.5mm 2.5mm; overflow: hidden; }
+.print-info img { display: block; width: 19mm; height: 19mm; margin: 0 auto 1mm; }
+.print-info h2 { margin: 0 0 3mm; font-size: 10pt; text-align: center; }
+.print-info dl { display: grid; grid-template-columns: max-content 1fr; gap: .8mm 2.5mm; margin: 0; font-size: 9pt; }
+.print-info dt { font-weight: 700; }
+.print-info dd { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.print-subjects { flex: 1; min-width: 0; width: 0; border-left: 1px solid #000; }
+.print-subjects .c-code { width: 19mm; }
+.print-subjects .c-num { width: 4.8mm; }
+.print-subjects th, .print-subjects td { height: min(6mm, calc(66mm / var(--rows))); box-sizing: border-box; padding: 0; border: 1px solid #000; text-align: center; white-space: nowrap; overflow: hidden; line-height: 1.2; }
+.print-subjects tr > :first-child { border-left: 0; }
+.print-subjects tr > :last-child { border-right: 0; }
+.print-subjects tr:first-child > th { border-top: 0; }
+.print-subjects tbody tr:last-child > * { border-bottom: 0; }
+.print-subjects .is-name { padding: 0 1mm 0 2mm; text-align: left; }
+.print-subjects th.is-total { padding-right: 2.5mm; text-align: right; font-size: 9.5pt; }
+.print-table { width: 100%; margin-top: .5mm; }
+.print-table th, .print-table td { height: 9.5mm; box-sizing: border-box; padding: .5mm; border: 1px solid #777; text-align: center; vertical-align: middle; overflow: hidden; }
+.print-table tr:first-child th { font-size: 8pt; white-space: nowrap; }
+.print-table .print-day > * { height: 16.5mm; }
+.print-flag span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+.print-lesson { font-size: 8pt; line-height: 1.25; }
+.print-lesson span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.print-table .is-crowded .print-lesson { font-size: 6.5pt; line-height: 1.15; }
+.print-lesson + .print-lesson { margin-top: .5mm; padding-top: .5mm; border-top: 1px dashed #777; }
+.print-signs { display: flex; justify-content: space-around; margin-top: 5mm; font-size: 9.5pt; text-align: center; }
+.print-signs p:first-child { display: flex; align-items: baseline; }
+.print-signs p:first-child span { width: 42mm; border-bottom: 1px dotted #000; }
 
 @media print {
-    @page { size: A4 landscape; margin: 8mm; }
+    @page { size: A4 landscape; margin: 7mm 8mm; }
     .sidebar, .topbar, .page-title, .chat, .fab, .print-tools, .banner { display: none !important; }
     body, .app-shell, .workspace, .page { display: block; background: #fff; height: auto; padding: 0; margin: 0; }
-    .print-sheet { border: 0; border-radius: 0; padding: 0; break-after: page; }
+    .print-sheet { border: 0; border-radius: 0; padding: 0; margin: 0; overflow: visible; break-after: page; break-inside: avoid; }
     .print-sheet:last-child { break-after: auto; }
-    .print-table { font-size: 8px; }
-    .print-table th, .print-table td { border-color: #999; }
 }
 
 @media (max-width: 980px) {
@@ -586,10 +605,6 @@ input, select, textarea { max-width: 100%; }
     .users-save { justify-content: flex-end; }
     .users-save .btn { width: 100%; justify-content: center; }
 }
-@media screen and (max-width: 640px) {
-    .print-sheet { overflow-x: auto; }
-    .print-table { min-width: 680px; }
-}
 .hero-grid, .provider-grid { grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
 .split { grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
 @media (max-width: 760px) {
@@ -609,9 +624,9 @@ input, select, textarea { max-width: 100%; }
 }
 .duty-list { margin: 6px 0 0; padding-left: 16px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .sync-coverage { margin-bottom: 16px; }
-.print-lesson.from-rvc strong .bi { color: var(--muted); font-size: 10px; }
-.print-loose { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
-@media print { .print-lesson.from-rvc strong .bi { display: none !important; } }
+.print-lesson.from-rvc .bi { color: var(--muted); }
+.print-paper .print-loose { margin-top: 1mm; font-size: 7.5pt; }
+@media print { .print-lesson.from-rvc .bi { display: none !important; } }
 .rvc-import { border-top: 1px solid var(--line); padding-top: 8px; }
 .rvc-import summary { cursor: pointer; font-weight: 600; color: var(--pink); }
 .rvc-import-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }

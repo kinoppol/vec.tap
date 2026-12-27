@@ -79,58 +79,96 @@ $kindQuery = 'kind=' . rawurlencode($kind) . $termQuery;
 <?php elseif ($sheets === []): ?>
     <p class="empty">ยังไม่มีคาบเรียนให้พิมพ์</p>
 <?php endif; ?>
+<?php if ($guessed): ?><p class="hint print-tools">ชั่วโมง ท. และ ป. ของวิชาที่แผนการเรียนยังไม่ได้แยกไว้ คำนวณจากหน่วยกิตกับจำนวนคาบต่อสัปดาห์ ถ้าไม่ตรงหลักสูตร แก้ ท-ป-น ของวิชานั้นในแผนการเรียน</p><?php endif; ?>
+<?php if ($sheets !== []): ?><link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet"><?php endif; ?>
 <?php foreach ($sheets as $sheet): ?>
+    <?php
+    // แบบฟอร์มมีรายวิชาข้างละ 9 แถว ตารางสอนมีแถวรวมแยก ตารางอื่นใช้แถวสุดท้ายฝั่งขวาเป็นแถวรวม
+    $subjects = $sheet['subjects'];
+    $ownTotalRow = $kind === 'teacher';
+    $rowCount = max(9, (int) ceil((count($subjects) + ($ownTotalRow ? 0 : 1)) / 2));
+    $total = ['t' => 0, 'p' => 0, 'n' => 0, 'h' => 0];
+    foreach ($subjects as $subject) {
+        foreach ($total as $key => $sum) {
+            $total[$key] = $sum + (int) $subject[$key];
+        }
+    }
+    ?>
     <article class="print-sheet">
-        <header>
-            <h2><?= e($sheet['title']) ?></h2>
-            <p><?= e(trim($schoolName . ($termLabel !== '' ? ' · ' . $termLabel : ''))) ?><?php if ($sheet['note'] !== ''): ?> · <?= e($sheet['note']) ?><?php endif; ?></p>
-        </header>
-        <table class="print-table">
-            <thead>
-                <tr>
-                    <th>วัน</th>
-                    <?php
-                    $periodNos = array_keys($sheet['grid'][0] ?? []);
-                    if ($periodNos === []) {
-                        $periodNos = range(1, 9);
-                    }
-                    foreach ($periodNos as $period): ?>
-                        <th>คาบ <?= $period ?><small><?= e(ScheduleEngine::TIMES[$period - 1]) ?>–<?= e(ScheduleEngine::TIMES[$period]) ?></small></th>
-                    <?php endforeach; ?>
-                </tr>
-            </thead>
-            <tbody>
-            <?php foreach (ScheduleEngine::DAYS as $day => $dayName): ?>
-                <tr>
-                    <th><?= e($dayName) ?></th>
-                    <?php foreach (ScheduleEngine::printDaySpans($sheet['grid'][$day]) as $cell): ?>
-                        <?php $items = $cell['items']; ?>
-                        <td class="<?= $items === [] && (int) $sheet['lunch'] === (int) $cell['period'] ? 'is-lunch' : '' ?><?= (int) $cell['span'] > 1 ? ' is-merged' : '' ?>"<?= (int) $cell['span'] > 1 ? ' colspan="' . (int) $cell['span'] . '"' : '' ?>>
-                            <?php if ($items === [] && (int) $sheet['lunch'] === (int) $cell['period']): ?>
-                                <span class="print-break">พัก</span>
-                            <?php endif; ?>
-                            <?php foreach ($items as $item): ?>
-                                <span class="print-lesson<?= !empty($item['from_rvc']) ? ' from-rvc' : '' ?>"<?= !empty($item['from_rvc']) ? ' title="มีใน RVC-ONE แต่ลงกระดานไม่ได้หรือไม่ตรงกับกระดาน"' : '' ?>>
-                                    <strong><?= e((string) $item['subject_code']) ?><?php if (!empty($item['from_rvc'])): ?> <i class="bi bi-cloud-arrow-down" aria-label="จาก RVC-ONE"></i><?php endif; ?></strong>
-                                    <?= e((string) $item['subject_name']) ?>
-                                    <?php if ($kind === 'group'): ?>
-                                        <small><?= e((string) ($item['teacher_name'] ?: 'ยังไม่ระบุครู')) ?> · <?= e((string) ($item['room_code'] ?: 'ยังไม่ระบุห้อง')) ?></small>
-                                    <?php elseif ($kind === 'teacher'): ?>
-                                        <small><?= e(((string) $item['group_name'] !== '' ? $item['group_name'] . ' · ' : '') . ($item['room_code'] ?: 'ยังไม่ระบุห้อง')) ?></small>
-                                    <?php else: ?>
-                                        <small><?= e(((string) $item['group_name'] !== '' ? $item['group_name'] . ' · ' : '') . ($item['teacher_name'] ?: 'ยังไม่ระบุครู')) ?></small>
-                                    <?php endif; ?>
-                                </span>
+        <div class="print-paper" style="--rows: <?= $rowCount + ($ownTotalRow ? 2 : 1) ?>">
+            <div class="print-head">
+                <div class="print-info">
+                    <img src="<?= e(url('/assets/img/ovec.png')) ?>" alt="สำนักงานคณะกรรมการการอาชีวศึกษา">
+                    <h2><?= e($schoolName) ?></h2>
+                    <dl>
+                        <dt><?= $kind === 'teacher' ? 'ภาคเรียน' : 'ภาคเรียนที่' ?></dt><dd><?= e(PrintSheet::termText($termLabel)) ?></dd>
+                        <?php foreach ($sheet['info'] as $label => $value): ?>
+                            <dt><?= e($label) ?></dt><dd><?= e($value) ?></dd>
+                        <?php endforeach; ?>
+                    </dl>
+                </div>
+                <table class="print-subjects">
+                    <colgroup><?php for ($side = 0; $side < 2; $side++): ?><col class="c-code"><col><col class="c-num"><col class="c-num"><col class="c-num"><col class="c-num"><?php endfor; ?></colgroup>
+                    <thead><tr><?php for ($side = 0; $side < 2; $side++): ?><th>รหัสวิชา</th><th>ชื่อรายวิชา</th><th>ท.</th><th>ป.</th><th>น.</th><th>ช.</th><?php endfor; ?></tr></thead>
+                    <tbody>
+                    <?php for ($row = 0; $row < $rowCount; $row++): ?>
+                        <tr>
+                            <?php foreach ([$row, $row + $rowCount] as $index): ?>
+                                <?php if (!$ownTotalRow && $index === $rowCount * 2 - 1): ?>
+                                    <td></td><th class="is-total">รวม</th><th><?= $total['t'] ?></th><th><?= $total['p'] ?></th><th><?= $total['n'] ?></th><th><?= $total['h'] ?></th>
+                                <?php else: ?>
+                                    <?php $subject = $subjects[$index] ?? null; ?>
+                                    <td><?= e((string) ($subject['code'] ?? '')) ?></td><td class="is-name"><?= e((string) ($subject['name'] ?? '')) ?></td><td><?= e((string) ($subject['t'] ?? '')) ?></td><td><?= e((string) ($subject['p'] ?? '')) ?></td><td><?= e((string) ($subject['n'] ?? '')) ?></td><td><?= e((string) ($subject['h'] ?? '')) ?></td>
+                                <?php endif; ?>
                             <?php endforeach; ?>
-                        </td>
-                    <?php endforeach; ?>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-        <?php if ($sheet['loose'] !== []): ?>
-            <p class="print-loose">อยู่นอกตารางนี้ (ยังไม่ลงเวลาใน RMS หรือไม่ใช่วันจันทร์–ศุกร์): <?= e(implode(', ', array_map(static fn (array $row): string => trim($row['subject_code'] . ' ' . $row['subject_name'] . ($row['group_name'] !== '' ? ' (' . $row['group_name'] . ')' : '')), $sheet['loose']))) ?></p>
-        <?php endif; ?>
+                        </tr>
+                    <?php endfor; ?>
+                    <?php if ($ownTotalRow): ?>
+                        <tr><td></td><th class="is-total">รวม</th><th><?= $total['t'] ?></th><th><?= $total['p'] ?></th><th><?= $total['n'] ?></th><th><?= $total['h'] ?></th><td colspan="6">(รวมใน: <?= $sheet['inOut'][0] ?>) (รวมนอก: <?= $sheet['inOut'][1] ?>)</td></tr>
+                    <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+            <table class="print-table">
+                <tbody>
+                    <tr>
+                        <th>เวลา</th><th>07:40 - 08:00</th>
+                        <?php for ($period = 1; $period <= ScheduleEngine::LAST_PERIOD; $period++): ?>
+                            <th><?= e(ScheduleEngine::TIMES[$period - 1] . ' - ' . ScheduleEngine::TIMES[$period]) ?></th>
+                        <?php endfor; ?>
+                    </tr>
+                    <tr>
+                        <th>วัน/คาบ</th>
+                        <th class="print-flag" rowspan="<?= count(ScheduleEngine::DAYS) + 1 ?>"><span>กิจกรรมหน้าเสาธง</span></th>
+                        <?php for ($period = 1; $period <= ScheduleEngine::LAST_PERIOD; $period++): ?><th><?= $period ?></th><?php endfor; ?>
+                    </tr>
+                <?php foreach (ScheduleEngine::DAYS as $day => $dayName): ?>
+                    <tr class="print-day">
+                        <th>วัน<?= e($dayName) ?></th>
+                        <?php foreach (ScheduleEngine::printDaySpans($sheet['grid'][$day]) as $cell): ?>
+                            <td<?= (int) $cell['span'] > 1 ? ' colspan="' . (int) $cell['span'] . '"' : '' ?><?= count($cell['items']) > 1 ? ' class="is-crowded"' : '' ?>>
+                                <?php foreach ($cell['items'] as $item): ?>
+                                    <div class="print-lesson<?= !empty($item['from_rvc']) ? ' from-rvc' : '' ?>"<?= !empty($item['from_rvc']) ? ' title="มีใน RVC-ONE แต่ลงกระดานไม่ได้หรือไม่ตรงกับกระดาน"' : '' ?>>
+                                        <?php foreach (PrintSheet::cellLines($kind, $item) as $line => $text): ?>
+                                            <span><?= e($text) ?><?php if ($line === 0 && !empty($item['from_rvc'])): ?> <i class="bi bi-cloud-arrow-down" aria-label="จาก RVC-ONE"></i><?php endif; ?></span>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                            </td>
+                        <?php endforeach; ?>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+            <?php if ($sheet['loose'] !== []): ?>
+                <p class="print-loose">อยู่นอกตารางนี้ (ยังไม่ลงเวลาใน RMS หรือไม่ใช่วันจันทร์–ศุกร์): <?= e(implode(', ', array_map(static fn (array $row): string => trim($row['subject_code'] . ' ' . $row['subject_name'] . ($row['group_name'] !== '' ? ' (' . $row['group_name'] . ')' : '')), $sheet['loose']))) ?></p>
+            <?php endif; ?>
+            <div class="print-signs">
+                <?php foreach ($sheet['signers'] as $signer): ?>
+                    <div><p>ลงชื่อ<span></span></p><p>(<?= $signer['name'] !== '' ? e($signer['name']) : str_repeat('.', 44) ?>)</p><p><?= e($signer['role']) ?></p></div>
+                <?php endforeach; ?>
+            </div>
+        </div>
     </article>
 <?php endforeach; ?>
 <?php if ($kind === 'teacher' && $options !== []): ?>
