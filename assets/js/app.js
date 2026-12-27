@@ -210,10 +210,38 @@
         if (backdrop) backdrop.hidden = !open;
         if (open) nav.querySelector("nav a.active, nav a")?.focus({ preventScroll: true });
     };
-    toggle.addEventListener("click", () => set(!document.body.classList.contains("nav-open")));
+
+    // จอกว้าง: ยุบเมนูเหลือแถบไอคอน จอเล็ก: เปิดเมนูแบบเลื่อนเข้า
+    const root = document.documentElement;
+    const save = (key, value) => { try { localStorage.setItem(key, value); } catch (error) { /* ใช้งานต่อได้โดยไม่จำค่า */ } };
+    const sync = () => {
+        const rail = !small.matches && root.classList.contains("nav-rail");
+        const label = small.matches ? "เปิดเมนู" : rail ? "ขยายเมนู" : "ยุบเมนู";
+        toggle.setAttribute("aria-label", label);
+        toggle.title = label;
+        toggle.setAttribute("aria-expanded", small.matches || rail ? "false" : "true");
+        nav.querySelectorAll("nav a").forEach((link) => {
+            if (rail) link.title = link.textContent.trim();
+            else link.removeAttribute("title");
+        });
+    };
+    toggle.addEventListener("click", () => {
+        if (small.matches) { set(!document.body.classList.contains("nav-open")); return; }
+        save("vec_nav_rail", root.classList.toggle("nav-rail") ? "1" : "0");
+        sync();
+    });
+    const groups = [...nav.querySelectorAll("[data-nav-group]")];
+    groups.forEach((group) => {
+        const button = group.querySelector(".nav-label");
+        button.addEventListener("click", () => {
+            button.setAttribute("aria-expanded", group.classList.toggle("closed") ? "false" : "true");
+            save("vec_nav_closed", groups.filter((item) => item.classList.contains("closed")).map((item) => item.dataset.navGroup).join(","));
+        });
+    });
+    sync();
     document.querySelectorAll("[data-nav-close]").forEach((node) => node.addEventListener("click", () => set(false)));
     document.addEventListener("keydown", (event) => {
         if (event.key === "Escape" && document.body.classList.contains("nav-open")) { set(false); toggle.focus(); }
     });
-    small.addEventListener("change", () => set(false));
+    small.addEventListener("change", () => { set(false); sync(); });
 })();

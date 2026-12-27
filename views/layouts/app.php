@@ -6,6 +6,7 @@ $shell = app_shell($currentPage ?? '');
 <head>
 <?php require app_root() . '/views/partials/head.php'; ?>
 <title><?= e($shell['pageTitle'] !== '' ? $shell['pageTitle'] . ' · ' : '') ?>จัดตารางอาชีวศึกษา</title>
+<script>try { if (localStorage.getItem("vec_nav_rail") === "1") document.documentElement.classList.add("nav-rail"); } catch (error) {}</script>
 </head>
 <body>
 <div class="app-shell">
@@ -13,23 +14,37 @@ $shell = app_shell($currentPage ?? '');
         <div class="brand-row">
             <a class="brand" href="<?= e(url('/')) ?>">
                 <span class="logo-mark">สอศ.</span>
-                <span><strong>จัดตารางอาชีวศึกษา</strong><small>VEC SMART TIMETABLE</small></span>
+                <span class="brand-text"><strong>จัดตารางอาชีวศึกษา</strong><small>VEC SMART TIMETABLE</small></span>
             </a>
             <button class="nav-close" type="button" data-nav-close aria-label="ปิดเมนู"><i class="bi bi-x-lg"></i></button>
         </div>
-        <nav>
-            <span class="nav-label">งานจัดตาราง</span>
-            <?php foreach ($shell['navMain'] as $item): ?>
-                <a class="<?= $item['active'] ? 'active' : '' ?>" href="<?= e($item['href']) ?>"><i class="bi <?= e($item['icon']) ?>"></i><?= e($item['label']) ?></a>
-            <?php endforeach; ?>
-            <span class="nav-label">ข้อมูลและระบบ</span>
-            <?php foreach ($shell['navSys'] as $item): ?>
-                <a class="<?= $item['active'] ? 'active' : '' ?>" href="<?= e($item['href']) ?>"><i class="bi <?= e($item['icon']) ?>"></i><?= e($item['label']) ?></a>
+        <nav aria-label="เมนูหลัก">
+            <?php foreach (['main' => ['งานจัดตาราง', $shell['navMain']], 'sys' => ['ข้อมูลและระบบ', $shell['navSys']]] as $group => [$groupLabel, $groupItems]): ?>
+                <div class="nav-group" data-nav-group="<?= e($group) ?>">
+                    <button class="nav-label" type="button" aria-expanded="true" aria-controls="nav-<?= e($group) ?>"><span><?= e($groupLabel) ?></span><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+                    <div class="nav-items" id="nav-<?= e($group) ?>">
+                        <?php foreach ($groupItems as $item): ?>
+                            <a class="<?= $item['active'] ? 'active' : '' ?>" <?= $item['active'] ? 'aria-current="page"' : '' ?> href="<?= e($item['href']) ?>"><i class="bi <?= e($item['icon']) ?>" aria-hidden="true"></i><span><?= e($item['label']) ?></span></a>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
             <?php endforeach; ?>
         </nav>
-        <div class="ai-pill">
+        <script>
+            // คืนสถานะหมวดที่ยุบไว้ก่อนหน้าจะแสดง เพื่อไม่ให้เมนูกระตุก
+            try {
+                (localStorage.getItem("vec_nav_closed") || "").split(",").forEach(function (key) {
+                    var group = key && document.querySelector('[data-nav-group="' + key + '"]');
+                    if (!group) return;
+                    group.classList.add("closed");
+                    group.querySelector(".nav-label").setAttribute("aria-expanded", "false");
+                });
+            } catch (error) {}
+        </script>
+        <?php $aiText = ($shell['aiConnected'] ? 'AI เชื่อมต่อแล้ว' : 'AI ยังไม่ได้เชื่อมต่อ') . ' · ' . $shell['providerName']; ?>
+        <div class="ai-pill" title="<?= e($aiText) ?>">
             <span class="dot <?= $shell['aiConnected'] ? 'on' : '' ?>"></span>
-            <?= $shell['aiConnected'] ? 'AI เชื่อมต่อแล้ว' : 'AI ยังไม่ได้เชื่อมต่อ' ?> · <?= e($shell['providerName']) ?>
+            <span class="ai-pill-text"><?= e($aiText) ?></span>
         </div>
     </aside>
     <div class="nav-backdrop" data-nav-close hidden></div>
