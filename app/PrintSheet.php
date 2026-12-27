@@ -166,12 +166,12 @@ final class PrintSheet
     }
 
     /**
-     * ผู้ลงชื่อท้ายตาราง หาชื่อจากตำแหน่งและหน้าที่ที่ RVC-ONE ส่งมา หาไม่พบเว้นวงเล็บว่างไว้ให้เขียนเอง
-     * @return list<array{role: string, name: string}>
+     * ชื่อผู้ดำรงตำแหน่งที่ลงชื่อในเอกสาร หาจากตำแหน่งและหน้าที่ที่ RVC-ONE ส่งมา หาไม่พบเป็นข้อความว่าง
+     * @return array<string, string>
      */
-    public static function signers(string $kind, array $teachers, string $dept): array
+    public static function posts(array $teachers, string $dept): array
     {
-        $names = ['head' => '', 'curriculum' => '', 'academic' => '', 'director' => ''];
+        $names = ['head' => '', 'curriculum' => '', 'academic' => '', 'director' => '', 'resources' => '', 'finance' => '', 'hr' => ''];
         $dept = self::deptKey($dept);
         foreach ($teachers as $teacher) {
             $titles = [['text' => trim((string) ($teacher['oa_position'] ?? '')), 'division' => '']];
@@ -183,7 +183,10 @@ final class PrintSheet
                 $post = match (true) {
                     str_starts_with($text, 'หัวหน้าแผนก') && $dept !== '' && self::deptKey(mb_substr($text, 7)) === $dept => 'head',
                     str_starts_with($text, 'หัวหน้า') && str_contains($text, 'พัฒนาหลักสูตร') => 'curriculum',
+                    str_starts_with($text, 'หัวหน้างานการเงิน') => 'finance',
+                    str_starts_with($text, 'หัวหน้า') && (str_contains($text, 'ทรัพยากรบุคคล') || str_contains($text, 'งานบุคลากร')) => 'hr',
                     str_starts_with($text, 'รองผู้อำนวยการ') && str_contains($text . $title['division'], 'วิชาการ') => 'academic',
+                    str_starts_with($text, 'รองผู้อำนวยการ') && str_contains($text . $title['division'], 'บริหารทรัพยากร') => 'resources',
                     preg_match('/^ผู้อำนวยการ(\s*(วิทยาลัย|สถานศึกษา|ชำนาญการ|เชี่ยวชาญ).*)?$/u', $text) === 1 => 'director',
                     default => '',
                 };
@@ -192,6 +195,13 @@ final class PrintSheet
                 }
             }
         }
+        return $names;
+    }
+
+    /** ผู้ลงชื่อท้ายตาราง @return list<array{role: string, name: string}> */
+    public static function signers(string $kind, array $teachers, string $dept): array
+    {
+        $names = self::posts($teachers, $dept);
         $signers = [
             ['role' => 'หัวหน้าแผนกวิชา', 'name' => $names['head']],
             ['role' => 'หัวหน้างานพัฒนาหลักสูตรฯ', 'name' => $names['curriculum']],

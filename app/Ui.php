@@ -43,6 +43,10 @@ function app_shell(string $currentPage): array
         $item('skills', 'วิเคราะห์ทักษะครู', 'bi-diagram-3'),
         $item('leaves', 'การลาและไปราชการ', 'bi-calendar-x'),
     ];
+    // ครูเห็นเมนูนี้เมื่อเป็นตัวแทนแผนก
+    if ($user && $schoolId > 0 && (Claims::isAdmin($user) || (Claims::ready() && Claims::depts($user, $schoolId) !== []))) {
+        $main[] = $item('claims', 'เบิกค่าสอน', 'bi-cash-coin');
+    }
     // แท็บของหน้าตั้งค่า แต่ละแท็บเป็นหน้าเดิมที่มี URL และสิทธิ์ของตัวเอง
     $settingsTabs = [
         $item('data', 'ข้อมูลพื้นฐาน', 'bi-database'),
@@ -94,6 +98,7 @@ function app_shell(string $currentPage): array
             'policies' => 'นโยบายการจัดตาราง',
             'skills' => 'วิเคราะห์ทักษะครูและแบ่งรายวิชา',
             'leaves' => 'การลาและไปราชการ',
+            'claims' => 'เบิกค่าสอนเกินภาระงาน',
             'data' => 'ข้อมูลพื้นฐาน',
             'sync' => 'ซิงค์ผู้ใช้ RVC-ONE',
             'users' => 'จัดการผู้ใช้',

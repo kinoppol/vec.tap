@@ -662,3 +662,96 @@ input, select, textarea { max-width: 100%; }
 .rvc-report summary { cursor: pointer; font-weight: 600; }
 .rvc-report h3 { margin: 12px 0 6px; font-size: 14px; }
 .rvc-report .table-wrap { max-height: 320px; overflow: auto; }
+
+/* เบิกค่าสอนเกินภาระงาน */
+th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.claim-pick label { min-width: 150px; }
+.claim-pick select, .card-head select[name="teacher"] { max-width: 100%; border: 1px solid #E2D8E4; border-radius: 8px; padding: 10px 12px; background: #fff; }
+.claim-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 12px 0; }
+.claim-form label { flex: 1 1 180px; max-width: 320px; min-width: 0; }
+.claim-form label[hidden], .claim-form [data-label][hidden] { display: none; }
+.claim-form select, .claim-form input { width: 100%; box-sizing: border-box; }
+.claim-close { margin-top: 14px; }
+.claim-warn summary { cursor: pointer; color: #9A5B00; font-size: 12.5px; }
+.claim-warn div { font-size: 12.5px; color: var(--muted); }
+.claim-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.claim-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #F4EFF5; }
+.claim-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin: 12px 0; }
+.claim-groups .is-missing { color: var(--danger); font-weight: 600; }
+.claim-groups input, .claim-rates input { width: 100%; box-sizing: border-box; border: 1px solid #E2D8E4; border-radius: 8px; padding: 10px 12px; }
+input.claim-hours { width: 64px; border: 1px solid #E2D8E4; border-radius: 8px; padding: 8px; }
+tr.is-off td { color: var(--muted); background: #FBF9FB; }
+.claim-paper { width: 186mm; margin: 0 auto; color: #000; font-family: "Sarabun", "TH Sarabun New", Tahoma, sans-serif; font-size: 10pt; line-height: 1.95; }
+.claim-paper p { margin: 0; }
+.claim-paper h2 { margin: 0 0 1mm; text-align: center; font-size: 11pt; line-height: 1.7; }
+.claim-paper h3 { margin: 0; text-align: center; font-size: 11pt; font-weight: 400; line-height: 1.3; }
+.claim-paper .c { text-align: center; }
+.claim-paper .r { text-align: right; }
+.claim-cols, .claim-between { display: flex; }
+.claim-cols > span { flex: none; min-width: 0; white-space: nowrap; }
+.claim-cols > span:last-child { flex: 1; overflow: hidden; }
+.claim-cols b { display: inline-block; min-width: 16mm; margin-right: 1mm; font-weight: 400; }
+.claim-cols b.w { min-width: 20mm; }
+.claim-between { justify-content: space-between; }
+.claim-indent { padding-left: 16mm; }
+.claim-lead { padding-left: 6mm; }
+.claim-weeks { margin: 0 0 4mm; padding-left: 24mm; }
+.claim-weeks p { display: flex; }
+.claim-weeks span { flex: 0 0 29mm; }
+.claim-weeks span:nth-child(3) { flex-basis: 41mm; }
+.claim-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.claim-table th, .claim-table td { height: 6.4mm; box-sizing: border-box; padding: 0 1mm; border: 1px solid #000; background: none; color: #000; font-size: inherit; font-weight: 400; line-height: 1.15; vertical-align: middle; white-space: nowrap; overflow: hidden; }
+.claim-table th { text-align: center; padding: 0; }
+.claim-money { padding-left: 16mm; }
+.claim-money p { display: grid; grid-template-columns: 25mm 20mm 14mm 24mm 32mm 26mm 12mm; gap: 1mm; }
+.claim-money u { text-align: center; text-decoration: none; border-bottom: 1px solid #000; }
+.claim-money u.r { text-align: right; }
+.claim-split { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6mm; }
+.claim-note { margin-top: 5mm; font-size: 8.5pt; line-height: 1.9; }
+.claim-note .claim-big { font-size: 10pt; line-height: 1.6; padding-top: 5mm; }
+.claim-paper hr { border: 0; border-top: 2px solid #000; margin: 4mm 0; }
+.claim-offer { row-gap: 5mm; margin: 6mm 0; }
+.claim-offer .claim-sign { margin-top: 9mm; }
+.claim-paid { border-top: 2px solid #000; column-gap: 0; }
+.claim-paid > div { padding: 3mm 2mm 4mm; }
+.claim-paid > div:first-child { border-right: 2px solid #000; }
+.claim-paid .claim-sign { margin-top: 9mm; }
+.claim-sign { text-align: center; }
+.claim-line { display: flex; align-items: baseline; white-space: nowrap; }
+.claim-line span { flex: 1; min-width: 12mm; margin: 0 1mm; border-bottom: 1px dotted #000; }
+.claim-offer .claim-sign, .claim-paid > div:last-child .claim-sign, .claim-memo .claim-sign { padding: 0 9mm; }
+.claim-weekly { font-size: 8.6pt; line-height: 1.6; position: relative; }
+.claim-weekly .claim-cols b { min-width: 14mm; }
+.claim-weekly .claim-cols b.w { min-width: 0; }
+.claim-no { position: absolute; right: 0; top: 0; font-size: 7.5pt; }
+.claim-weekly .claim-table { font-size: 7.6pt; margin-bottom: 1mm; }
+.claim-weekly .claim-table th, .claim-weekly .claim-table td { height: min(4.75mm, calc(195mm / var(--rows))); padding: 0 .6mm; }
+.claim-weekly .claim-table .h th { height: 4.4mm; }
+.claim-weekly .claim-table .s { font-size: 6.2pt; }
+.claim-weekly .claim-table .xs { font-size: 5.4pt; line-height: 1.25; }
+.claim-weekly .claim-table td.r { padding: 0 .4mm 0 0; font-size: 7pt; }
+.claim-weekly .claim-table .d > * { border-top-width: 2px; }
+.claim-weekly .claim-table .one { font-size: 7.2pt; }
+.claim-weekly .claim-table .note { padding: 0 .3mm 0 0; text-align: right; font-size: 4.9pt; line-height: 1.15; white-space: normal; }
+.claim-weekly .claim-table .note span { font-size: 6.2pt; white-space: nowrap; }
+.claim-weekly .claim-table .note[rowspan] { padding: .8mm .4mm; font-size: 6pt; line-height: 1.5; vertical-align: top; }
+.claim-signs { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm 6mm; margin-top: 7mm; }
+.claim-signs.is-weekly { grid-template-columns: 30% 30% 1fr; gap: 4mm 3mm; margin-top: 5mm; }
+.claim-signs.is-weekly .claim-sign:nth-child(3) .claim-line { font-size: 7pt; }
+.claim-signs.is-weekly .claim-sign:last-child { grid-column: 2 / -1; max-width: 96mm; }
+.claim-memo { width: 160mm; font-size: 11pt; }
+.claim-memo .claim-sign p { white-space: nowrap; }
+.claim-memo .claim-sign p:last-child { margin: 0 -9mm; }
+.claim-memo-top { display: flex; align-items: flex-end; height: 24mm; margin-bottom: 2mm; position: relative; }
+.claim-memo-top img { width: 21mm; height: 23mm; }
+.claim-memo-top h2 { position: absolute; inset: auto 0 2mm; font-size: 18pt; line-height: 1.3; }
+.claim-fill { display: flex; align-items: baseline; }
+.claim-fill b { font-weight: 400; margin-right: 2mm; }
+.claim-fill span { flex: 1; min-height: 1.3em; padding-left: 5mm; border-bottom: 1px dashed #000; }
+.claim-to { padding: 6mm 0 3mm; }
+.claim-body { text-indent: 12mm; margin-bottom: 3mm !important; }
+.claim-memo .claim-table th, .claim-memo .claim-table td { height: 6.8mm; }
+.claim-words { text-align: center; }
+@media (max-width: 640px) { .table-wrap:has(td.num) table { min-width: 640px; } }
+@page claim { size: A4 portrait; margin: 9mm 11mm; }
+@media print { .claim-sheet { page: claim; } }

@@ -115,6 +115,18 @@ function dispatch(): void
         page_users_post();
         return;
     }
+    if ($path === '/claims' && $method === 'GET') {
+        page_claims();
+        return;
+    }
+    if ($path === '/claims' && $method === 'POST') {
+        page_claims_post();
+        return;
+    }
+    if ($path === '/claims/print' && $method === 'GET') {
+        page_claims_print();
+        return;
+    }
     if ($path === '/leaves' && $method === 'GET') {
         page_leaves();
         return;
