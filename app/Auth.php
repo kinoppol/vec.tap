@@ -130,7 +130,10 @@ final class Auth
         }
         try {
             UserSync::upsertStaff($schoolId, $oaUser);
-            RvcTimetable::capture($schoolId, $oaUser);
+            RvcTimetable::capture($schoolId, $oaUser, $changedTerm);
+            if ($changedTerm !== null) {
+                RvcBoard::auto($schoolId, [$changedTerm], 5);
+            }
         } catch (Throwable $exception) {
             app_log('RvcOne refresh ' . $exception::class . ' ' . $exception->getMessage());
         }

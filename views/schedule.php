@@ -25,6 +25,7 @@ $termQuery = $termId > 0 ? 'term=' . $termId . '&' : '';
             echo 'สถานศึกษานี้ยังไม่มีกลุ่มผู้เรียน นำเข้าได้ที่ข้อมูลพื้นฐาน';
         }
     ?></div>
+    <?php require app_root() . '/views/partials/rvc_report.php'; ?>
 <?php elseif ($model): ?>
 <div class="card toolbar schedule-bar">
     <div class="schedule-bar-main">
@@ -71,15 +72,15 @@ $termQuery = $termId > 0 ? 'term=' . $termId . '&' : '';
     </div>
     <?php if ($rvc['term'] > 0 && $model['can_edit']): ?>
     <details class="rvc-import">
-        <summary><i class="bi bi-cloud-arrow-down"></i> ลงตารางจาก RVC-ONE <small class="muted">(ภาคเรียน <?= e((string) $rvc['key']) ?> · กลุ่มนี้ <?= (int) $rvc['group'] ?> รายการ)</small></summary>
+        <summary><i class="bi bi-cloud-arrow-down"></i> ลงตารางจาก RVC-ONE อีกครั้ง <small class="muted">(ภาคเรียน <?= e((string) $rvc['key']) ?> · กลุ่มนี้ <?= (int) $rvc['group'] ?> รายการ)</small></summary>
         <form method="post" action="<?= e(url('/schedule')) ?>" class="rvc-import-form">
             <?= Csrf::field() ?>
             <input type="hidden" name="group_id" value="<?= (int) $model['group']['id'] ?>">
-            <p class="hint">ลงคาบตามตารางที่ RVC-ONE ดึงจาก RMS เป็นคาบล็อก ลงซ้ำได้ คาบจาก RVC-ONE รอบก่อนจะถูกแทนที่ วิชาที่ไม่มีในแผนการเรียนของกลุ่มจะเพิ่มให้ และครูกับห้องจะเติมให้วิชาที่ยังไม่ได้กำหนด</p>
-            <label class="check"><input type="checkbox" name="replace" value="1"> แทนที่คาบที่จัดไว้ในระบบด้วย (ไม่เลือก = เก็บคาบเดิมไว้ และข้ามคาบจาก RVC-ONE ที่ชน)</label>
+            <p class="hint">ระบบลงให้เองทุกครั้งที่โอนข้อมูล ใช้ปุ่มนี้เมื่อต้องการลงข้อมูลที่โอนมาแล้วทันที เช่น หลังเพิ่มกลุ่มเรียน คาบจาก RVC-ONE จะกลับไปตรงกับ RVC-ONE ทั้งภาคเรียน แม้มีคนย้ายหรือลบไว้ วิชาที่ไม่มีในแผนการเรียนของกลุ่มจะเพิ่มให้</p>
+            <label class="check"><input type="checkbox" name="replace" value="1"> ลบคาบที่จัดไว้ในระบบของกลุ่มที่เลือกแล้วใช้ตารางจาก RVC-ONE แทน (ไม่เลือก = เก็บคาบเดิมไว้ และข้ามคาบจาก RVC-ONE ที่ชน)</label>
             <div class="inline">
                 <button class="btn" name="action" value="rvc_group" <?= $rvc['group'] > 0 ? '' : 'disabled' ?>
-                        data-confirm="ลงตารางจาก RVC-ONE ให้กลุ่ม <?= e((string) $model['group']['name']) ?> ?"><i class="bi bi-calendar-plus"></i> ลงเฉพาะกลุ่มนี้</button>
+                        data-confirm="ลงตารางจาก RVC-ONE ให้กลุ่ม <?= e((string) $model['group']['name']) ?> ?"><i class="bi bi-calendar-plus"></i> ลงให้กลุ่มนี้</button>
                 <?php if ($canEditAll): ?>
                     <button class="btn btn-primary" name="action" value="rvc_term"
                             data-confirm="ลงตารางจาก RVC-ONE ให้ทุกกลุ่มในภาคเรียน <?= e((string) $rvc['key']) ?> ?"><i class="bi bi-calendar-range"></i> ลงทุกกลุ่มในภาคเรียน (<?= number_format($rvc['term']) ?> รายการ)</button>
@@ -90,6 +91,7 @@ $termQuery = $termId > 0 ? 'term=' . $termId . '&' : '';
     <?php endif; ?>
     <div class="legend">
         <span><i class="swatch manual"></i>ลงด้วยมือ (ล็อก)</span>
+        <span><i class="bi bi-cloud-check-fill"></i> จาก RVC-ONE (ปรับตาม RVC-ONE ทุกครั้งที่โอน)</span>
         <span><i class="swatch ai"></i>AI จัดให้</span>
         <span><i class="swatch warn"></i>ขัดข้อแนะนำ</span>
         <span><i class="swatch break"></i>พัก / นอกเวลา</span>
@@ -99,6 +101,7 @@ $termQuery = $termId > 0 ? 'term=' . $termId . '&' : '';
 <?php if (!$model['can_edit']): ?>
     <div class="banner warn"><i class="bi bi-info-circle"></i> บทบาทครูผู้สอนดูตารางได้อย่างเดียว หากต้องการเปลี่ยนคาบ ให้ติดต่อผู้จัดตาราง งานพัฒนาหลักสูตรการเรียนการสอน</div>
 <?php endif; ?>
+<?php require app_root() . '/views/partials/rvc_report.php'; ?>
 <div class="schedule-layout" data-schedule data-url="<?= e(url('/schedule')) ?>" data-csrf="<?= e(Csrf::token()) ?>" data-group="<?= (int) $model['group']['id'] ?>" data-edit="<?= $model['can_edit'] ? '1' : '0' ?>">
     <p class="warn-note" data-schedule-note hidden></p>
     <?php require app_root() . '/views/partials/schedule_board.php'; ?>

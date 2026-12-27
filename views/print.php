@@ -71,7 +71,7 @@ $kindQuery = 'kind=' . rawurlencode($kind) . $termQuery;
     <?php endif; ?>
 </div>
 <?php if ($rvcCount > 0): ?>
-    <p class="hint print-tools"><i class="bi bi-cloud-arrow-down"></i> รวมตารางจาก RVC-ONE ของภาคเรียนนี้แล้ว (ข้อมูลล่าสุด <?= e(thai_datetime((string) $rvcFetched)) ?>) คาบที่มีเครื่องหมาย <i class="bi bi-cloud-arrow-down"></i> มีใน RVC-ONE แต่ยังไม่ได้ลงกระดานในระบบนี้</p>
+    <p class="hint print-tools"><i class="bi bi-cloud-arrow-down"></i> ลงตารางจาก RVC-ONE ของภาคเรียนนี้บนกระดานให้อัตโนมัติ (ข้อมูลล่าสุด <?= e(thai_datetime((string) $rvcFetched)) ?>) <?php if ($rvcMissing > 0): ?>คาบที่มีเครื่องหมาย <i class="bi bi-cloud-arrow-down"></i> มีใน RVC-ONE แต่ลงกระดานไม่ได้หรือไม่ตรงกับกระดาน <a href="<?= e(url('/schedule?' . ltrim($termQuery, '&') . '#rvc-report')) ?>">ดูเหตุผล</a><?php else: ?>ทุกคาบอยู่บนกระดานแล้ว<?php endif; ?></p>
 <?php endif; ?>
 <?php if ($showAll): ?><p class="hint print-tools">กำลังแสดงเฉพาะรายการที่มีคาบเรียนแล้ว กดพิมพ์เพื่อสั่งพิมพ์ทั้งหมด</p><?php endif; ?>
 <?php if ($options === []): ?>
@@ -110,15 +110,15 @@ $kindQuery = 'kind=' . rawurlencode($kind) . $termQuery;
                                 <span class="print-break">พัก</span>
                             <?php endif; ?>
                             <?php foreach ($items as $item): ?>
-                                <span class="print-lesson<?= !empty($item['from_rvc']) ? ' from-rvc' : '' ?>"<?= !empty($item['from_rvc']) ? ' title="มีใน RVC-ONE แต่ยังไม่ได้ลงกระดานในระบบนี้"' : '' ?>>
+                                <span class="print-lesson<?= !empty($item['from_rvc']) ? ' from-rvc' : '' ?>"<?= !empty($item['from_rvc']) ? ' title="มีใน RVC-ONE แต่ลงกระดานไม่ได้หรือไม่ตรงกับกระดาน"' : '' ?>>
                                     <strong><?= e((string) $item['subject_code']) ?><?php if (!empty($item['from_rvc'])): ?> <i class="bi bi-cloud-arrow-down" aria-label="จาก RVC-ONE"></i><?php endif; ?></strong>
                                     <?= e((string) $item['subject_name']) ?>
                                     <?php if ($kind === 'group'): ?>
                                         <small><?= e((string) ($item['teacher_name'] ?: 'ยังไม่ระบุครู')) ?> · <?= e((string) ($item['room_code'] ?: 'ยังไม่ระบุห้อง')) ?></small>
                                     <?php elseif ($kind === 'teacher'): ?>
-                                        <small><?= e((string) $item['group_name']) ?> · <?= e((string) ($item['room_code'] ?: 'ยังไม่ระบุห้อง')) ?></small>
+                                        <small><?= e(((string) $item['group_name'] !== '' ? $item['group_name'] . ' · ' : '') . ($item['room_code'] ?: 'ยังไม่ระบุห้อง')) ?></small>
                                     <?php else: ?>
-                                        <small><?= e((string) $item['group_name']) ?> · <?= e((string) ($item['teacher_name'] ?: 'ยังไม่ระบุครู')) ?></small>
+                                        <small><?= e(((string) $item['group_name'] !== '' ? $item['group_name'] . ' · ' : '') . ($item['teacher_name'] ?: 'ยังไม่ระบุครู')) ?></small>
                                     <?php endif; ?>
                                 </span>
                             <?php endforeach; ?>
@@ -129,7 +129,7 @@ $kindQuery = 'kind=' . rawurlencode($kind) . $termQuery;
             </tbody>
         </table>
         <?php if ($sheet['loose'] !== []): ?>
-            <p class="print-loose">ยังไม่ลงเวลาใน RMS: <?= e(implode(', ', array_map(static fn (array $row): string => trim($row['subject_code'] . ' ' . $row['subject_name'] . ($row['group_name'] !== '' ? ' (' . $row['group_name'] . ')' : '')), $sheet['loose']))) ?></p>
+            <p class="print-loose">อยู่นอกตารางนี้ (ยังไม่ลงเวลาใน RMS หรือไม่ใช่วันจันทร์–ศุกร์): <?= e(implode(', ', array_map(static fn (array $row): string => trim($row['subject_code'] . ' ' . $row['subject_name'] . ($row['group_name'] !== '' ? ' (' . $row['group_name'] . ')' : '')), $sheet['loose']))) ?></p>
         <?php endif; ?>
     </article>
 <?php endforeach; ?>

@@ -19,6 +19,9 @@ final class UserSync
     /** @var array<string, list<int>> ชื่อที่ตัดคำนำหน้าแล้ว => id ครูที่ยังไม่เชื่อม RVC-ONE */
     private static array $nameIndex = [];
 
+    /** @var array<string, string> ภาคเรียนที่ตารางสอนเปลี่ยนในรอบนี้ */
+    private static array $boardTerms = [];
+
     public static function logPath(): string
     {
         return app_root() . '/storage/logs/user-sync.log';
@@ -59,12 +62,15 @@ final class UserSync
         self::markStarted($schoolId);
         try {
             $serverTime = self::pull($schoolId, $since, $fetch, $counts);
-            self::saveState($schoolId, $serverTime, true, self::summary($counts));
+            // ตารางจาก RVC-ONE คือตารางสอนจริง ลงกระดานทุกรอบ รวมข้อมูลของภาคเรียนปัจจุบันที่โอนมาก่อนหน้านี้
+            $board = RvcBoard::auto($schoolId, array_values(array_filter([...self::$boardTerms, RvcBoard::currentTermKey($schoolId)])));
+            $message = self::summary($counts) . ($board !== '' ? ' · ' . $board : '');
+            self::saveState($schoolId, $serverTime, true, $message);
             Database::pdo()->prepare('UPDATE oa_sync_state SET data_version = :version WHERE school_id = :school_id')
                 ->execute(['version' => self::DATA_VERSION, 'school_id' => $schoolId]);
             $result['ok'] = true;
             $result['server_time'] = $serverTime;
-            $result['message'] = self::summary($counts);
+            $result['message'] = $message;
         } catch (Throwable $exception) {
             $message = $exception instanceof RuntimeException ? $exception->getMessage() : 'ซิงค์ไม่สำเร็จ';
             if (!$exception instanceof RuntimeException) {
@@ -89,6 +95,7 @@ final class UserSync
         $serverTime = null;
         $pages = 0;
         self::$nameIndex = self::buildNameIndex($schoolId);
+        self::$boardTerms = [];
         while (true) {
             $params = $cursor !== null
                 ? ['cursor' => $cursor, 'limit' => self::PAGE_LIMIT]
@@ -175,8 +182,11 @@ final class UserSync
             } elseif ($type === 'staff') {
                 self::upsertStaff($schoolId, $user, $counts);
                 // ถ้า users.php ส่ง timetable มาด้วย (เมื่อแอปได้สิทธิ์ timetable) เก็บตารางสอนของทุกคนในรอบนี้เลย
-                if (is_array($user['timetable'] ?? null) && RvcTimetable::capture($schoolId, $user)) {
+                if (is_array($user['timetable'] ?? null) && RvcTimetable::capture($schoolId, $user, $changedTerm)) {
                     $counts['timetables'] = ($counts['timetables'] ?? 0) + 1;
+                    if ($changedTerm !== null) {
+                        self::$boardTerms[$changedTerm] = $changedTerm;
+                    }
                 }
             } else {
                 $counts['skipped']++;

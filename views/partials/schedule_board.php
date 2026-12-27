@@ -41,7 +41,7 @@
                     data-entry="<?= (int) $block['entry_id'] ?>" data-day="<?= $day ?>" data-start="<?= $start ?>" data-length="<?= $length ?>"
                     data-action="select:<?= (int) $block['entry_id'] ?>" role="button" tabindex="0">
                     <?php if ($model['can_edit']): ?><span class="grip grip-start" data-grip="start"></span><?php endif; ?>
-                    <em><i class="bi <?= $block['manual'] ? 'bi-lock-fill' : ($block['warning'] !== '' ? 'bi-exclamation-triangle-fill' : 'bi-stars') ?>"></i> <?= e($block['code']) ?></em>
+                    <em><i class="bi <?= !empty($block['rvc']) ? 'bi-cloud-check-fill' : ($block['manual'] ? 'bi-lock-fill' : ($block['warning'] !== '' ? 'bi-exclamation-triangle-fill' : 'bi-stars')) ?>"></i> <?= e($block['code']) ?></em>
                     <strong><?= e($block['name']) ?></strong>
                     <small><?= e($block['meta']) ?></small>
                     <?php if ($model['can_edit']): ?><span class="grip grip-end" data-grip="end"></span><?php endif; ?>
@@ -111,6 +111,8 @@
                         </datalist>
                     </div>
                 <?php endif; ?>
+                <?php if ($selected['co_teachers'] !== '' && $model['can_edit']): ?><p class="hint">ครูสอนร่วม: <?= e($selected['co_teachers']) ?></p><?php endif; ?>
+                <?php if ($selected['rvc']): ?><p class="hint">คาบนี้มาจาก RVC-ONE ถ้าแก้ ย้าย หรือลบที่นี่ จะกลับไปตาม RVC-ONE เมื่อโอนครั้งถัดไป ให้แก้ที่ RMS แทน</p><?php endif; ?>
                 <?php if ($selected['warn'] !== ''): ?><p class="warn-note"><?= e($selected['warn']) ?></p><?php endif; ?>
                 <div class="row-actions">
                     <button class="btn" type="button" data-action="toggle:<?= (int) $selected['id'] ?>" <?= $model['can_edit'] ? '' : 'disabled' ?>><i class="bi <?= $selected['locked'] ? 'bi-unlock' : 'bi-lock' ?>"></i> <?= $selected['locked'] ? 'ปลดล็อก' : 'ล็อกไว้' ?></button>

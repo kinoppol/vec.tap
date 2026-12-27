@@ -291,28 +291,34 @@ final class Repo
 
     public static function teachingHours(int $schoolId, ?int $exceptGroupId = null, ?int $termId = null): array
     {
-        $sql = 'SELECT s.teacher_id, COALESCE(SUM(e.length_periods), 0) AS hours
+        $sql = 'SELECT COALESCE(e.teacher_id, s.teacher_id) AS teacher_id, COALESCE(g.term_id, e.term_id) AS term_id,
+                    e.day_index, e.start_period, e.length_periods,
+                    (SELECT GROUP_CONCAT(x.teacher_id) FROM timetable_entry_teachers x WHERE x.entry_id = e.id) AS co_teachers
                 FROM timetable_entries e
                 JOIN subjects s ON s.id = e.subject_id
-                JOIN student_groups g ON g.id = e.group_id
-                WHERE e.school_id = :school_id AND s.teacher_id IS NOT NULL';
+                LEFT JOIN student_groups g ON g.id = e.group_id
+                WHERE e.school_id = :school_id';
         $params = ['school_id' => $schoolId];
         if ($exceptGroupId !== null) {
-            $sql .= ' AND e.group_id <> :group_id';
+            $sql .= ' AND (e.group_id IS NULL OR e.group_id <> :group_id)';
             $params['group_id'] = $exceptGroupId;
         }
         if ($termId !== null && $termId > 0) {
-            $sql .= ' AND g.term_id = :term_id';
+            $sql .= ' AND COALESCE(g.term_id, e.term_id) = :term_id';
             $params['term_id'] = $termId;
         }
-        $sql .= ' GROUP BY s.teacher_id';
         $statement = Database::pdo()->prepare($sql);
         $statement->execute($params);
         $hours = [];
         foreach ($statement->fetchAll() as $row) {
-            $hours[(int) $row['teacher_id']] = (int) $row['hours'];
+            // หลายกลุ่มเรียนรวมในคาบเดียวกันนับเป็นชั่วโมงสอนเดียว
+            foreach (array_filter([(int) $row['teacher_id'], ...array_map('intval', explode(',', (string) $row['co_teachers']))]) as $teacherId) {
+                for ($i = 0; $i < (int) $row['length_periods']; $i++) {
+                    $hours[$teacherId][$row['term_id'] . ':' . $row['day_index'] . ':' . ((int) $row['start_period'] + $i)] = true;
+                }
+            }
         }
-        return $hours;
+        return array_map('count', $hours);
     }
 
     public static function placedHours(int $schoolId, int $subjectId): int
@@ -1299,23 +1305,29 @@ final class Repo
 
     public static function placedLessons(int $schoolId, ?int $termId = null): array
     {
+        // ครูสอนร่วมได้แถวของตัวเอง ตารางสอนและตารางห้องของแต่ละคนจึงครบ
         $sql = 'SELECT e.day_index, e.start_period, e.length_periods,
-                    g.id AS group_id, g.name AS group_name, g.term_id,
+                    g.id AS group_id, g.name AS group_name, COALESCE(g.term_id, e.term_id) AS term_id,
                     s.code AS subject_code, s.name AS subject_name,
                     t.id AS teacher_id, t.name AS teacher_name,
                     r.id AS room_id, r.code AS room_code
-             FROM timetable_entries e
-             JOIN student_groups g ON g.id = e.group_id
+             FROM (
+                SELECT e1.id, e1.teacher_id, e1.room_id, 0 AS is_extra FROM timetable_entries e1 WHERE e1.school_id = :school_id_1
+                UNION ALL
+                SELECT x.entry_id, x.teacher_id, x.room_id, 1 FROM timetable_entry_teachers x JOIN timetable_entries e2 ON e2.id = x.entry_id AND e2.school_id = :school_id_2
+             ) w
+             JOIN timetable_entries e ON e.id = w.id
              JOIN subjects s ON s.id = e.subject_id
-             LEFT JOIN teachers t ON t.id = s.teacher_id
-             LEFT JOIN rooms r ON r.id = s.room_id
+             LEFT JOIN student_groups g ON g.id = e.group_id
+             LEFT JOIN teachers t ON t.id = COALESCE(w.teacher_id, s.teacher_id)
+             LEFT JOIN rooms r ON r.id = IF(w.is_extra = 1 OR e.source = \'rvc\', w.room_id, COALESCE(w.room_id, s.room_id))
              WHERE e.school_id = :school_id';
-        $params = ['school_id' => $schoolId];
+        $params = ['school_id' => $schoolId, 'school_id_1' => $schoolId, 'school_id_2' => $schoolId];
         if ($termId !== null && $termId > 0) {
-            $sql .= ' AND g.term_id = :term_id';
+            $sql .= ' AND COALESCE(g.term_id, e.term_id) = :term_id';
             $params['term_id'] = $termId;
         }
-        $sql .= ' ORDER BY e.day_index, e.start_period, e.id';
+        $sql .= ' ORDER BY e.day_index, e.start_period, e.id, w.is_extra';
         $statement = Database::pdo()->prepare($sql);
         $statement->execute($params);
         return $statement->fetchAll();
@@ -1762,7 +1774,7 @@ final class Repo
         $statement = $pdo->prepare(
             'SELECT id, subject_id, day_index, start_period, length_periods, is_manual, warning, moved
              FROM timetable_entries
-             WHERE school_id = :school_id AND group_id = :group_id
+             WHERE school_id = :school_id AND group_id = :group_id AND source <> \'rvc\'
              ORDER BY day_index, subject_id, start_period, id'
         );
         $statement->execute(['school_id' => $schoolId, 'group_id' => $groupId]);
@@ -1834,12 +1846,14 @@ final class Repo
     public static function entries(int $schoolId, int $groupId): array
     {
         $statement = Database::pdo()->prepare(
-            'SELECT e.*, s.demo_key, s.code, s.name, s.theory, s.practice, s.extra, s.teacher_id,
-                    t.name AS teacher_name, r.code AS room_code
+            'SELECT e.*, s.demo_key, s.code, s.name, s.theory, s.practice, s.extra, COALESCE(e.teacher_id, s.teacher_id) AS teacher_id,
+                    t.name AS teacher_name, r.code AS room_code,
+                    (SELECT GROUP_CONCAT(ct.name ORDER BY ct.name SEPARATOR \', \') FROM timetable_entry_teachers x
+                     JOIN teachers ct ON ct.id = x.teacher_id WHERE x.entry_id = e.id) AS co_teachers
              FROM timetable_entries e
              JOIN subjects s ON s.id = e.subject_id
-             LEFT JOIN teachers t ON t.id = s.teacher_id
-             LEFT JOIN rooms r ON r.id = s.room_id
+             LEFT JOIN teachers t ON t.id = COALESCE(e.teacher_id, s.teacher_id)
+             LEFT JOIN rooms r ON r.id = IF(e.source = \'rvc\', e.room_id, COALESCE(e.room_id, s.room_id))
              WHERE e.school_id = :school_id AND e.group_id = :group_id
              ORDER BY e.day_index, e.start_period, e.id'
         );
@@ -1847,11 +1861,22 @@ final class Repo
         return $statement->fetchAll();
     }
 
+    /** คาบที่มี id เดิมถูกแก้ในที่เดิม ที่มา (source) ครู และห้องของคาบจาก RVC-ONE จึงไม่หาย */
     public static function replaceEntries(int $schoolId, int $groupId, array $entries): void
     {
         $pdo = Database::pdo();
-        $pdo->prepare('DELETE FROM timetable_entries WHERE school_id = :school_id AND group_id = :group_id')
-            ->execute(['school_id' => $schoolId, 'group_id' => $groupId]);
+        $current = $pdo->prepare('SELECT id FROM timetable_entries WHERE school_id = :school_id AND group_id = :group_id');
+        $current->execute(['school_id' => $schoolId, 'group_id' => $groupId]);
+        $old = array_fill_keys(array_map('intval', $current->fetchAll(PDO::FETCH_COLUMN)), true);
+        $keep = array_filter(array_map(static fn (array $entry): int => (int) ($entry['id'] ?? 0), $entries), static fn (int $id): bool => isset($old[$id]));
+        $delete = $pdo->prepare('DELETE FROM timetable_entries WHERE id = :id');
+        foreach (array_diff(array_keys($old), $keep) as $id) {
+            $delete->execute(['id' => $id]);
+        }
+        $update = $pdo->prepare(
+            'UPDATE timetable_entries SET subject_id = :subject_id, day_index = :day_index, start_period = :start_period,
+                length_periods = :length_periods, is_manual = :is_manual, warning = :warning, moved = :moved WHERE id = :id'
+        );
         $insert = $pdo->prepare(
             'INSERT INTO timetable_entries
                 (school_id, group_id, subject_id, day_index, start_period, length_periods, is_manual, warning, moved)
@@ -1859,9 +1884,8 @@ final class Repo
                 (:school_id, :group_id, :subject_id, :day_index, :start_period, :length_periods, :is_manual, :warning, :moved)'
         );
         foreach ($entries as $entry) {
-            $insert->execute([
-                'school_id' => $schoolId,
-                'group_id' => $groupId,
+            $id = (int) ($entry['id'] ?? 0);
+            $row = [
                 'subject_id' => (int) $entry['subject_id'],
                 'day_index' => (int) $entry['day'],
                 'start_period' => (int) $entry['start'],
@@ -1869,7 +1893,12 @@ final class Repo
                 'is_manual' => !empty($entry['manual']) ? 1 : 0,
                 'warning' => $entry['warning'] !== null && $entry['warning'] !== '' ? $entry['warning'] : null,
                 'moved' => !empty($entry['moved']) ? 1 : 0,
-            ]);
+            ];
+            if (isset($old[$id])) {
+                $update->execute($row + ['id' => $id]);
+            } else {
+                $insert->execute($row + ['school_id' => $schoolId, 'group_id' => $groupId]);
+            }
         }
     }
 

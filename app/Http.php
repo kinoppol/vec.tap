@@ -394,6 +394,7 @@ function page_schedule(): void
         'scheduleLimited' => $scheduleLimited,
         'model' => $model,
         'rvc' => schedule_rvc_counts($schoolId, $context['term'], $model),
+        'rvcReport' => $termId > 0 ? schedule_rvc_report($schoolId, $termId, $user, $model) : null,
         'canEditAll' => ScheduleActions::canEdit($user),
     ]);
 }
@@ -411,6 +412,23 @@ function schedule_rvc_counts(int $schoolId, ?array $term, ?array $model): array
         'group' => $code !== '' ? RvcTimetable::countFor($schoolId, $termKey, $code) : 0,
         'key' => $termKey,
     ];
+}
+
+/** รายงานการลงกระดานล่าสุด ผู้ที่จัดได้บางกลุ่มเห็นเฉพาะรายการของกลุ่มที่เปิดอยู่ */
+function schedule_rvc_report(int $schoolId, int $termId, array $user, ?array $model): ?array
+{
+    $report = RvcBoard::report($schoolId, $termId);
+    if ($report === null || ScheduleActions::canEdit($user)) {
+        return $report;
+    }
+    if (empty($model['can_edit'])) {
+        return null;
+    }
+    foreach (['issues', 'removed'] as $key) {
+        $report[$key] = array_values(array_filter($report[$key], static fn (array $item): bool => (int) ($item['group_id'] ?? 0) === (int) $model['group']['id']));
+    }
+    $report['summary'] = '';
+    return $report;
 }
 
 function schedule_term_row(int $schoolId, int $termId): ?array
@@ -485,8 +503,14 @@ function page_schedule_post(): void
         }
         try {
             $termRow = schedule_term_row($schoolId, $termId) ?? throw new RuntimeException('ไม่พบภาคเรียนของกลุ่มนี้');
-            $result = RvcTimetable::placeOnBoard($schoolId, $termRow, post_string('replace') === '1', $name === 'rvc_group' ? $groupId : null);
-            flash(RvcTimetable::placeSummary($result));
+            $replace = post_string('replace') === '1';
+            $result = RvcBoard::place($schoolId, $termRow, $replace && $name === 'rvc_group' ? $groupId : $replace);
+            if ($name === 'rvc_group') {
+                $left = count(array_filter($result['issues'], static fn (array $item): bool => $item['group_id'] === $groupId));
+                flash('กลุ่มนี้มีคาบจาก RVC-ONE บนกระดาน ' . ($result['groups'][$groupId] ?? 0) . ' รายการ' . ($left > 0 ? ' · ต้องตรวจ ' . $left . ' รายการ ดูเหตุผลด้านล่าง' : ''));
+            } else {
+                flash(RvcBoard::summary($result));
+            }
         } catch (RuntimeException $exception) {
             flash($exception->getMessage(), 'err');
         }
@@ -608,9 +632,11 @@ function page_schedule_post(): void
         } elseif ($name === 'assign') {
             $entryId = (int) $arg;
             $subjectId = 0;
+            $rvcEntry = null;
             foreach ($entries as $entry) {
                 if ((int) $entry['id'] === $entryId) {
                     $subjectId = (int) $entry['subject_id'];
+                    $rvcEntry = $entry['source'] === 'rvc' ? $entry : null;
                     break;
                 }
             }
@@ -625,7 +651,10 @@ function page_schedule_post(): void
                     break;
                 }
             }
-            $placed = Repo::placedHours($schoolId, $subjectId);
+            if ($rvcEntry !== null) {
+                $oldTeacher = (int) ($rvcEntry['teacher_id'] ?? 0);
+            }
+            $placed = $rvcEntry !== null ? (int) $rvcEntry['length_periods'] : Repo::placedHours($schoolId, $subjectId);
             if ($teacherId !== null && $teacherId !== $oldTeacher && $placed > 0) {
                 $guard = teacher_max_guard($schoolId, $teacherId, $placed, $termId);
                 if ($guard['block'] !== null) {
@@ -633,15 +662,20 @@ function page_schedule_post(): void
                 }
             }
             $roomId = Repo::ensureRoomId($schoolId, post_string('room_code'));
+            // คาบจาก RVC-ONE มีครูและห้องของตัวเอง จึงแก้เฉพาะคาบนั้น ไม่เปลี่ยนรายวิชาทั้งวิชา
             $update = Database::pdo()->prepare(
-                'UPDATE subjects SET teacher_id = :teacher_id, room_id = :room_id
+                'UPDATE ' . ($rvcEntry !== null ? 'timetable_entries' : 'subjects') . ' SET teacher_id = :teacher_id, room_id = :room_id
                  WHERE id = :id AND school_id = :school_id'
             );
             $update->bindValue(':teacher_id', $teacherId, $teacherId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
             $update->bindValue(':room_id', $roomId, $roomId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
-            $update->bindValue(':id', $subjectId, PDO::PARAM_INT);
+            $update->bindValue(':id', $rvcEntry !== null ? $entryId : $subjectId, PDO::PARAM_INT);
             $update->bindValue(':school_id', $schoolId, PDO::PARAM_INT);
             $update->execute();
+            if ($rvcEntry !== null && $teacherId !== null) {
+                Database::pdo()->prepare('DELETE FROM timetable_entry_teachers WHERE entry_id = :entry_id AND teacher_id = :teacher_id')
+                    ->execute(['entry_id' => $entryId, 'teacher_id' => $teacherId]);
+            }
             $_SESSION['selected_entry'] = $entryId;
             unset($_SESSION['pick']);
         } elseif ($name === 'hours') {
@@ -1080,8 +1114,8 @@ function page_print(): void
         ? RvcTimetable::termKeyFor(schedule_term_row($schoolId, $termId) ?? $context['term'])
         : null;
     $rvc = $rvcTerm !== null ? print_rvc_lessons($schoolId, $termId, $rvcTerm) : ['lessons' => [], 'loose' => [], 'fetched' => null];
-    // ตารางจาก RVC-ONE รวมเข้ากับคาบที่จัดในระบบ คาบที่ซ้ำกัน (วิชา กลุ่ม เวลาเดียวกัน) จะรวมเป็นช่องเดียวตอนแสดงผล
-    $lessons = array_merge($lessons, $rvc['lessons']);
+    // ปกติตารางจาก RVC-ONE อยู่บนกระดานแล้ว เติมเฉพาะคาบที่กระดานไม่มี (ลงไม่ได้ หรือถูกแก้หลังโอน) พร้อมเครื่องหมาย
+    $lessons = array_merge($lessons, print_missing_lessons($rvc['lessons'], $lessons));
     $options = print_options(
         $kind,
         $groups,
@@ -1104,6 +1138,7 @@ function page_print(): void
         $selectedId = (int) $options[0]['id'];
     }
     $sheets = [];
+    $missing = 0;
     foreach ($targets as $option) {
         $mine = [];
         foreach ($lessons as $lesson) {
@@ -1120,6 +1155,7 @@ function page_print(): void
         if ($showAll && $mine === []) {
             continue;
         }
+        $missing += count(array_filter($mine, static fn (array $lesson): bool => !empty($lesson['from_rvc']))) + count($loose);
         $sheets[] = [
             'title' => $option['heading'] . ' ' . $option['label'],
             'note' => $option['note'],
@@ -1141,6 +1177,7 @@ function page_print(): void
         'schoolName' => (string) ($school['name'] ?? ''),
         'termLabel' => (string) ($context['term']['label'] ?? ''),
         'rvcFetched' => $rvc['fetched'],
+        'rvcMissing' => $missing,
         'rvcCount' => count($rvc['lessons']) + count($rvc['loose']),
     ]);
 }
@@ -1156,13 +1193,7 @@ function print_rvc_lessons(int $schoolId, int $termId, string $termKey): array
     if ($rows === []) {
         return ['lessons' => [], 'loose' => [], 'fetched' => null];
     }
-    $groups = [];
-    foreach (Repo::groups($schoolId) as $group) {
-        $code = trim((string) ($group['rms_group_code'] ?? ''));
-        if ($code !== '' && (int) $group['term_id'] === $termId) {
-            $groups[$code] = $group;
-        }
-    }
+    $findGroup = RvcBoard::groupFinder($schoolId, $termId);
     $rooms = [];
     foreach (Repo::rooms($schoolId) as $room) {
         $rooms[mb_strtolower(trim((string) $room['code']))] = $room;
@@ -1173,7 +1204,7 @@ function print_rvc_lessons(int $schoolId, int $termId, string $termKey): array
     $seen = [];
     foreach ($rows as $row) {
         $fetched = max($fetched ?? '', (string) $row['fetched_at']);
-        $group = $groups[trim((string) ($row['group_code'] ?? ''))] ?? null;
+        $group = $findGroup($row);
         $roomText = trim((string) ($row['room'] ?? ''));
         $room = $roomText !== '' ? ($rooms[mb_strtolower($roomText)] ?? null) : null;
         $day = (int) ($row['day'] ?? 0);
@@ -1207,6 +1238,34 @@ function print_rvc_lessons(int $schoolId, int $termId, string $termKey): array
         $lessons[] = $lesson;
     }
     return ['lessons' => $lessons, 'loose' => $loose, 'fetched' => $fetched];
+}
+
+/** คาบจาก RVC-ONE ที่กระดานยังไม่มีครบ (ครู วิชา กลุ่ม วัน และทุกคาบต้องตรงกัน) */
+function print_missing_lessons(array $rvc, array $board): array
+{
+    $keys = static function (array $lesson): array {
+        $group = (int) ($lesson['group_id'] ?? 0) > 0 ? 'g' . (int) $lesson['group_id'] : 'n' . trim((string) ($lesson['group_name'] ?? ''));
+        $keys = [];
+        for ($i = 0; $i < (int) $lesson['length_periods']; $i++) {
+            $keys[] = implode('|', [mb_strtolower(trim((string) $lesson['subject_code'])), $group, (int) $lesson['day_index'], (int) $lesson['start_period'] + $i]);
+        }
+        return $keys;
+    };
+    $have = [];
+    foreach ($board as $lesson) {
+        foreach ($keys($lesson) as $key) {
+            $have[$key][(int) ($lesson['teacher_id'] ?? 0)] = true;
+        }
+    }
+    return array_values(array_filter($rvc, static function (array $lesson) use ($keys, $have): bool {
+        $teacherId = (int) ($lesson['teacher_id'] ?? 0);
+        foreach ($keys($lesson) as $key) {
+            if (!isset($have[$key]) || ($teacherId > 0 && !isset($have[$key][$teacherId]))) {
+                return true;
+            }
+        }
+        return false;
+    }));
 }
 
 function print_options(string $kind, array $groups, array $teachers, array $rooms, array $lessons, array $policies): array

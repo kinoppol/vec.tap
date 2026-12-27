@@ -617,3 +617,6 @@ input, select, textarea { max-width: 100%; }
 .rvc-import-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .rvc-import-form .hint { margin: 0; }
 .rvc-import-form .inline { flex-wrap: wrap; }
+.rvc-report summary { cursor: pointer; font-weight: 600; }
+.rvc-report h3 { margin: 12px 0 6px; font-size: 14px; }
+.rvc-report .table-wrap { max-height: 320px; overflow: auto; }

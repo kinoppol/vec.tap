@@ -195,24 +195,15 @@ final class Assistant
         if ($teacherId <= 0) {
             return 'บัญชีนี้ไม่ได้ผูกกับครูผู้สอน จึงยังสรุปตารางสอนรายบุคคลไม่ได้ค่ะ';
         }
-        $hours = 0;
         $groups = [];
-        foreach (Repo::groups($schoolId) as $group) {
-            foreach (Repo::entries($schoolId, (int) $group['id']) as $entry) {
-                $subjectTeacher = null;
-                foreach (Repo::subjectsForPlan($schoolId, (int) $group['plan_id']) as $subject) {
-                    if ((int) $subject['id'] === (int) $entry['subject_id']) {
-                        $subjectTeacher = (int) ($subject['teacher_id'] ?? 0);
-                        break;
-                    }
-                }
-                if ($subjectTeacher === $teacherId) {
-                    $hours += (int) $entry['length_periods'];
-                    $groups[$group['name']] = true;
-                }
+        $term = Repo::term($schoolId);
+        $termId = $term ? (int) $term['id'] : null;
+        $hours = Repo::teachingHours($schoolId, null, $termId)[$teacherId] ?? 0;
+        foreach (Repo::placedLessons($schoolId, $termId) as $lesson) {
+            if ((int) $lesson['teacher_id'] === $teacherId && $lesson['group_id'] !== null) {
+                $groups[(int) $lesson['group_id']] = true;
             }
         }
-        $term = Repo::term($schoolId);
         return 'ตารางสอนที่ลงไว้แล้ว' . ($term ? ' ' . $term['label'] : '') . ': ' . $hours . ' ชั่วโมง/สัปดาห์ ใน ' . count($groups) . ' กลุ่มผู้เรียนค่ะ';
     }
 

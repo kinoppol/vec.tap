@@ -18,12 +18,12 @@ $lastOk = $state['last_ok'] ?? null;
     <header class="card-head">
         <strong>ซิงค์รายชื่อผู้ใช้จาก RVC-ONE</strong>
         <div class="row-actions">
-            <form method="post" action="<?= e(url('/sync')) ?>" data-busy-overlay="กำลังซิงค์ผู้ใช้จาก RVC-ONE" data-busy-steps="เชื่อมต่อ RVC-ONE|รอ RVC-ONE ดึงข้อมูลล่าสุดจาก RMS (อาจใช้เวลาหลายนาที)|บันทึกครู บุคลากร และนักเรียน">
+            <form method="post" action="<?= e(url('/sync')) ?>" data-busy-overlay="กำลังซิงค์ผู้ใช้จาก RVC-ONE" data-busy-steps="เชื่อมต่อ RVC-ONE|รอ RVC-ONE ดึงข้อมูลล่าสุดจาก RMS (อาจใช้เวลาหลายนาที)|บันทึกครู บุคลากร และนักเรียน|ลงตารางสอนบนกระดาน">
                 <?= Csrf::field() ?>
                 <input type="hidden" name="action" value="since">
                 <button class="btn btn-primary" type="submit" <?= $configured && $school !== null ? '' : 'disabled' ?>><i class="bi bi-arrow-repeat"></i> ซิงค์ตอนนี้</button>
             </form>
-            <form method="post" action="<?= e(url('/sync')) ?>" data-busy-overlay="กำลังซิงค์ผู้ใช้ทั้งหมดใหม่" data-busy-steps="เชื่อมต่อ RVC-ONE|รอ RVC-ONE ดึงข้อมูลล่าสุดจาก RMS (อาจใช้เวลาหลายนาที)|บันทึกครู บุคลากร และนักเรียนทุกคน" data-confirm="ดึงรายชื่อผู้ใช้ทั้งหมดจาก RVC-ONE ใหม่ตั้งแต่ต้น? อาจใช้เวลาหลายนาที">
+            <form method="post" action="<?= e(url('/sync')) ?>" data-busy-overlay="กำลังซิงค์ผู้ใช้ทั้งหมดใหม่" data-busy-steps="เชื่อมต่อ RVC-ONE|รอ RVC-ONE ดึงข้อมูลล่าสุดจาก RMS (อาจใช้เวลาหลายนาที)|บันทึกครู บุคลากร และนักเรียนทุกคน|ลงตารางสอนบนกระดาน" data-confirm="ดึงรายชื่อผู้ใช้ทั้งหมดจาก RVC-ONE ใหม่ตั้งแต่ต้น? อาจใช้เวลาหลายนาที">
                 <?= Csrf::field() ?>
                 <input type="hidden" name="action" value="full">
                 <button class="btn" type="submit" <?= $configured && $school !== null ? '' : 'disabled' ?>>ซิงค์ทั้งหมดใหม่</button>
@@ -149,7 +149,7 @@ $lastOk = $state['last_ok'] ?? null;
         </table>
     </div>
     <?php if ($teaching !== null): ?>
-        <p class="hint"><strong>ตารางสอน</strong> RVC-ONE ส่งมาพร้อมการเข้าสู่ระบบ เฉพาะของครูที่เข้าสู่ระบบ (ต้องเปิดสิทธิ์ timetable ให้แอปนี้)
+        <p class="hint"><strong>ตารางสอน</strong> RVC-ONE ส่งมาพร้อมการเข้าสู่ระบบ และการซิงค์ผู้ใช้ (ต้องเปิดสิทธิ์ timetable ให้แอปนี้) ระบบลงกระดานจัดตารางให้ทันที คาบที่ลงไม่ได้ดูเหตุผลที่ <a href="<?= e(url('/schedule')) ?>#rvc-report">หน้าจัดตาราง</a>
             <?php if ($teaching['teachers'] > 0): ?>
                 · ได้แล้วจากครู <?= number_format($teaching['teachers']) ?> คน <?= number_format($teaching['classes']) ?> รายการ ภาคเรียน <?= e(implode(', ', $teaching['terms'])) ?> ล่าสุดเมื่อ <?= e(thai_datetime((string) $teaching['last'])) ?> ดูได้ที่หน้า พิมพ์ตาราง › ตารางสอน
             <?php else: ?>

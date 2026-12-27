@@ -243,7 +243,7 @@ final class ScheduleEngine
         foreach ($entries as $entry) {
             $plain = self::plain($entry);
             $subject = self::findSubject($subjects, (int) $plain['subject_id']);
-            $teacherId = $subject === null ? 0 : (int) ($subject['teacher_id'] ?? 0);
+            $teacherId = (int) ($plain['teacher_id'] ?? $subject['teacher_id'] ?? 0);
             $teacher = $byId[$teacherId] ?? null;
             $length = (int) $plain['length'];
             if ($teacher !== null && $length > 0) {
@@ -498,10 +498,15 @@ final class ScheduleEngine
             }
         }
 
+        // คาบจาก RVC-ONE อาจอยู่หลังคาบสูงสุดที่วิทยาลัยตั้งไว้ ขยายกระดานให้เห็นครบ (ช่องที่เกินยังล็อกไว้)
+        $lastPeriod = $maxPeriod;
+        foreach ($normalized as $entry) {
+            $lastPeriod = min(self::LAST_PERIOD, max($lastPeriod, $entry['start'] + $entry['length'] - 1));
+        }
         $twinMarks = is_array($twin['marks'] ?? null) ? $twin['marks'] : [];
         $cells = [];
         for ($day = 0; $day < 5; $day++) {
-            for ($period = 1; $period <= $maxPeriod; $period++) {
+            for ($period = 1; $period <= $lastPeriod; $period++) {
                 $blocked = self::blocked($level, $period, $lockLunch, $maxPeriod);
                 $picked = $pick && (int) $pick['day'] === $day && (int) $pick['period'] === $period;
                 $mark = $twinMarks[$day . ':' . $period] ?? null;
@@ -545,17 +550,20 @@ final class ScheduleEngine
             $isSelected = $selectedId !== null && (int) ($entry['id'] ?? 0) === $selectedId;
             $warning = (string) ($entry['warning'] ?? '');
             $manual = (int) $entry['manual'] === 1;
+            $fromRvc = $entry['source'] === 'rvc';
+            $teacherText = implode(', ', array_filter([(string) $entry['teacher_name'], (string) $entry['co_teachers']]));
             $blocks[] = [
                 'entry_id' => $entry['id'],
                 'column' => ($entry['start'] + 1) . ' / span ' . $entry['length'],
                 'row' => (string) ($entry['day'] + 2),
                 'lunch' => false,
                 'manual' => $manual,
+                'rvc' => $fromRvc,
                 'warning' => $warning,
                 'selected' => $isSelected,
                 'code' => $subject['code'] ?? '',
                 'name' => $subject['name'] ?? '',
-                'meta' => trim(($subject['room_code'] ?? '') . ' · ' . preg_replace('/^ครู/u', '', (string) ($subject['teacher_name'] ?? ''))),
+                'meta' => trim((string) $entry['room_code'] . ' · ' . preg_replace('/^ครู/u', '', $teacherText)),
             ];
             if ($isSelected && $subject) {
                 $selected = [
@@ -564,13 +572,15 @@ final class ScheduleEngine
                     'name' => $subject['name'],
                     'tpn' => $subject['theory'] . '-' . $subject['practice'] . '-' . $subject['extra'],
                     'time' => 'วัน' . self::DAYS[$entry['day']] . ' ' . self::TIMES[$entry['start'] - 1] . '–' . self::TIMES[$entry['start'] - 1 + $entry['length']],
-                    'teacher' => $subject['teacher_name'] ?: '—',
-                    'room' => $subject['room_code'] ?: '—',
-                    'teacher_name' => (string) ($subject['teacher_name'] ?? ''),
-                    'room_code' => (string) ($subject['room_code'] ?? ''),
-                    'kind' => $manual
+                    'teacher' => $teacherText !== '' ? $teacherText : '—',
+                    'room' => $entry['room_code'] ?: '—',
+                    'teacher_name' => (string) $entry['teacher_name'],
+                    'co_teachers' => (string) $entry['co_teachers'],
+                    'room_code' => (string) $entry['room_code'],
+                    'rvc' => $fromRvc,
+                    'kind' => $fromRvc ? 'จาก RVC-ONE' : ($manual
                         ? ((int) $entry['moved'] === 1 ? 'ลงด้วยมือ (ย้ายตามข้อแนะนำ AI)' : 'ลงด้วยมือ · ล็อกไว้')
-                        : 'AI จัดให้',
+                        : 'AI จัดให้'),
                     'warn' => $warning,
                     'locked' => $manual,
                 ];
@@ -749,7 +759,7 @@ final class ScheduleEngine
             'twin_names' => array_values(array_map('strval', is_array($twin['names'] ?? null) ? $twin['names'] : [])),
             'periods' => array_map(
                 static fn (int $i): array => ['no' => $i + 1, 'time' => self::TIMES[$i], 'column' => $i + 2],
-                range(0, $maxPeriod - 1)
+                range(0, $lastPeriod - 1)
             ),
         ];
     }
@@ -933,6 +943,11 @@ final class ScheduleEngine
             'manual' => (int) ($entry['manual'] ?? $entry['is_manual'] ?? 0),
             'warning' => $entry['warning'] ?? null,
             'moved' => (int) ($entry['moved'] ?? 0),
+            'source' => (string) ($entry['source'] ?? 'app'),
+            'teacher_id' => $entry['teacher_id'] ?? null,
+            'teacher_name' => $entry['teacher_name'] ?? null,
+            'co_teachers' => $entry['co_teachers'] ?? null,
+            'room_code' => $entry['room_code'] ?? null,
         ];
     }
 
@@ -947,6 +962,7 @@ final class ScheduleEngine
             'manual' => $manual,
             'warning' => $warning,
             'moved' => $moved,
+            'teacher_id' => null,
         ];
     }
 
