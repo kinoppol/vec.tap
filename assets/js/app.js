@@ -230,6 +230,11 @@
         save("vec_nav_rail", root.classList.toggle("nav-rail") ? "1" : "0");
         sync();
     });
+    // จอเล็ก: เลื่อนแถบแท็บตั้งค่าให้เห็นแท็บที่เปิดอยู่
+    const tabs = document.querySelector(".settings-tabs");
+    const current = tabs?.querySelector(".on");
+    if (current) tabs.scrollLeft = current.offsetLeft - (tabs.clientWidth - current.offsetWidth) / 2;
+
     const groups = [...nav.querySelectorAll("[data-nav-group]")];
     groups.forEach((group) => {
         const button = group.querySelector(".nav-label");

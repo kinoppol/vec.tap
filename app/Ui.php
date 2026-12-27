@@ -43,19 +43,22 @@ function app_shell(string $currentPage): array
         $item('skills', 'วิเคราะห์ทักษะครู', 'bi-diagram-3'),
         $item('leaves', 'การลาและไปราชการ', 'bi-calendar-x'),
     ];
-    $system = [
+    // แท็บของหน้าตั้งค่า แต่ละแท็บเป็นหน้าเดิมที่มี URL และสิทธิ์ของตัวเอง
+    $settingsTabs = [
         $item('data', 'ข้อมูลพื้นฐาน', 'bi-database'),
+        $item('ai', 'ผู้ช่วย AI', 'bi-cpu'),
     ];
-    $system[] = $item('ai', 'ตั้งค่าผู้ช่วย AI', 'bi-cpu');
     if ($user && in_array($user['role'], ['superadmin', 'school_admin'], true)) {
-        $system[] = $item('users', 'จัดการผู้ใช้', 'bi-person-gear');
+        $settingsTabs[] = $item('users', 'ผู้ใช้', 'bi-person-gear');
     }
     if ($user && $user['role'] === 'superadmin') {
-        $system[] = $item('sync', 'ซิงค์ผู้ใช้ RVC-ONE', 'bi-people');
-        $system[] = $item('schools', 'สถานศึกษา', 'bi-buildings');
-        $system[] = $item('migrations', 'ปรับปรุงฐานข้อมูล', 'bi-arrow-repeat');
-        $system[] = $item('update', 'อัปเดตระบบ', 'bi-cloud-arrow-down');
+        $settingsTabs[] = $item('sync', 'ซิงค์ RVC-ONE', 'bi-people');
+        $settingsTabs[] = $item('schools', 'สถานศึกษา', 'bi-buildings');
+        $settingsTabs[] = $item('migrations', 'ฐานข้อมูล', 'bi-arrow-repeat');
+        $settingsTabs[] = $item('update', 'อัปเดตระบบ', 'bi-cloud-arrow-down');
     }
+    $inSettings = in_array(true, array_column($settingsTabs, 'active'), true);
+    $settingsItem = ['active' => $inSettings] + $item('settings', 'ตั้งค่า', 'bi-gear');
 
     $prompts = match ($user['role'] ?? '') {
         'teacher' => ['สรุปตารางสอนของฉัน', 'ขอจัดตารางใหม่', 'ตรวจขนาดห้อง'],
@@ -76,7 +79,8 @@ function app_shell(string $currentPage): array
         'aiModels' => $aiModels,
         'aiModelId' => (int) ($working['id'] ?? 0),
         'navMain' => $main,
-        'navSys' => $system,
+        'navSettings' => $settingsItem,
+        'settingsTabs' => $inSettings ? $settingsTabs : [],
         'prompts' => $prompts,
         'chat' => $_SESSION['chat'][$schoolId] ?? [[
             'ai' => 1,

@@ -1,5 +1,5 @@
 <?php if (!$hasSchool): ?>
-    <div class="banner warn">ยังไม่มีสถานศึกษา ผู้ดูแลระบบเพิ่มได้ที่เมนูสถานศึกษา</div>
+    <div class="banner warn">ยังไม่มีสถานศึกษา ผู้ดูแลระบบเพิ่มได้ที่เมนูตั้งค่า แท็บสถานศึกษา</div>
 <?php endif; ?>
 <div class="stat-grid">
     <?php

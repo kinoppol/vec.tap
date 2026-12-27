@@ -5,7 +5,7 @@ $shell = app_shell($currentPage ?? '');
 <html lang="th">
 <head>
 <?php require app_root() . '/views/partials/head.php'; ?>
-<title><?= e($shell['pageTitle'] !== '' ? $shell['pageTitle'] . ' · ' : '') ?>จัดตารางอาชีวศึกษา</title>
+<title><?= e($shell['pageTitle'] !== '' ? $shell['pageTitle'] . ' · ' : '') ?><?= $shell['settingsTabs'] !== [] ? 'ตั้งค่า · ' : '' ?>จัดตารางอาชีวศึกษา</title>
 <script>try { if (localStorage.getItem("vec_nav_rail") === "1") document.documentElement.classList.add("nav-rail"); } catch (error) {}</script>
 </head>
 <body>
@@ -19,16 +19,18 @@ $shell = app_shell($currentPage ?? '');
             <button class="nav-close" type="button" data-nav-close aria-label="ปิดเมนู"><i class="bi bi-x-lg"></i></button>
         </div>
         <nav aria-label="เมนูหลัก">
-            <?php foreach (['main' => ['งานจัดตาราง', $shell['navMain']], 'sys' => ['ข้อมูลและระบบ', $shell['navSys']]] as $group => [$groupLabel, $groupItems]): ?>
-                <div class="nav-group" data-nav-group="<?= e($group) ?>">
-                    <button class="nav-label" type="button" aria-expanded="true" aria-controls="nav-<?= e($group) ?>"><span><?= e($groupLabel) ?></span><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
-                    <div class="nav-items" id="nav-<?= e($group) ?>">
-                        <?php foreach ($groupItems as $item): ?>
-                            <a class="<?= $item['active'] ? 'active' : '' ?>" <?= $item['active'] ? 'aria-current="page"' : '' ?> href="<?= e($item['href']) ?>"><i class="bi <?= e($item['icon']) ?>" aria-hidden="true"></i><span><?= e($item['label']) ?></span></a>
-                        <?php endforeach; ?>
-                    </div>
+            <div class="nav-group" data-nav-group="main">
+                <button class="nav-label" type="button" aria-expanded="true" aria-controls="nav-main"><span>งานจัดตาราง</span><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+                <div class="nav-items" id="nav-main">
+                    <?php foreach ($shell['navMain'] as $item): ?>
+                        <a class="<?= $item['active'] ? 'active' : '' ?>" <?= $item['active'] ? 'aria-current="page"' : '' ?> href="<?= e($item['href']) ?>"><i class="bi <?= e($item['icon']) ?>" aria-hidden="true"></i><span><?= e($item['label']) ?></span></a>
+                    <?php endforeach; ?>
                 </div>
-            <?php endforeach; ?>
+            </div>
+            <?php $item = $shell['navSettings']; ?>
+            <div class="nav-single">
+                <a class="<?= $item['active'] ? 'active' : '' ?>" href="<?= e($item['href']) ?>"><i class="bi <?= e($item['icon']) ?>" aria-hidden="true"></i><span><?= e($item['label']) ?></span></a>
+            </div>
         </nav>
         <script>
             // คืนสถานะหมวดที่ยุบไว้ก่อนหน้าจะแสดง เพื่อไม่ให้เมนูกระตุก
@@ -82,8 +84,15 @@ $shell = app_shell($currentPage ?? '');
             <?php endif; ?>
             <div class="page-title">
                 <span><?= e($shell['school']['name'] ?? '') ?></span>
-                <h1><?= e($shell['pageTitle']) ?></h1>
+                <h1><?= e($shell['settingsTabs'] !== [] ? 'ตั้งค่า' : $shell['pageTitle']) ?></h1>
             </div>
+            <?php if ($shell['settingsTabs'] !== []): ?>
+                <nav class="settings-tabs" aria-label="หัวข้อการตั้งค่า">
+                    <?php foreach ($shell['settingsTabs'] as $item): ?>
+                        <a class="<?= $item['active'] ? 'on' : '' ?>" <?= $item['active'] ? 'aria-current="page"' : '' ?> href="<?= e($item['href']) ?>"><i class="bi <?= e($item['icon']) ?>" aria-hidden="true"></i><?= e($item['label']) ?></a>
+                    <?php endforeach; ?>
+                </nav>
+            <?php endif; ?>
             <?= $content ?>
         </main>
     </div>

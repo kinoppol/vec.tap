@@ -75,6 +75,10 @@ function dispatch(): void
         page_skills_post();
         return;
     }
+    if ($path === '/settings' && $method === 'GET') {
+        Auth::requireUser();
+        redirect('/data');
+    }
     if ($path === '/data' && $method === 'GET') {
         page_data();
         return;
