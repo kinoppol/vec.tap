@@ -182,7 +182,7 @@ final class PrintSheet
                 $text = $title['text'];
                 $post = match (true) {
                     str_starts_with($text, 'หัวหน้าแผนก') && $dept !== '' && self::deptKey(mb_substr($text, 7)) === $dept => 'head',
-                    str_starts_with($text, 'หัวหน้า') && str_contains($text, 'พัฒนาหลักสูตร') => 'curriculum',
+                    str_starts_with($text, 'หัวหน้า') && str_contains($text, 'พัฒนาหลักสูตร') && preg_match('/ปริญญา|ป\.\s*ตรี/u', $text . $title['division']) !== 1 => 'curriculum',
                     str_starts_with($text, 'หัวหน้างานการเงิน') => 'finance',
                     str_starts_with($text, 'หัวหน้า') && (str_contains($text, 'ทรัพยากรบุคคล') || str_contains($text, 'งานบุคลากร')) => 'hr',
                     str_starts_with($text, 'รองผู้อำนวยการ') && str_contains($text . $title['division'], 'วิชาการ') => 'academic',
