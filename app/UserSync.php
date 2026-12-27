@@ -13,8 +13,8 @@ final class UserSync
     private const MAX_ATTEMPTS = 3;
     private const MAX_PAGES = 2000;
     /** เพิ่มเมื่อเริ่มเก็บช่องใหม่: รอบถัดไปจะดึงทั้งหมดใหม่ครั้งเดียวเพื่อเติมข้อมูลเก่า */
-    // 2 = ข้อมูลบุคคลครบทุกช่อง, 3 = users.php เริ่มส่ง timetable
-    public const DATA_VERSION = 3;
+    // 2 = ข้อมูลบุคคลครบทุกช่อง, 3 = users.php เริ่มส่ง timetable, 4 = กลุ่มเรียนของนักเรียน
+    public const DATA_VERSION = 4;
 
     /** @var array<string, list<int>> ชื่อที่ตัดคำนำหน้าแล้ว => id ครูที่ยังไม่เชื่อม RVC-ONE */
     private static array $nameIndex = [];
@@ -71,7 +71,7 @@ final class UserSync
             $message = self::summary($counts) . ($board !== '' ? ' · ' . $board : '') . ($leaves !== '' ? ' · ' . $leaves : '') . ($calendar !== '' ? ' · ' . $calendar : '');
             self::saveState($schoolId, $serverTime, true, $message);
             Database::pdo()->prepare('UPDATE oa_sync_state SET data_version = :version WHERE school_id = :school_id')
-                ->execute(['version' => self::DATA_VERSION, 'school_id' => $schoolId]);
+                ->execute(['version' => RvcGroups::ready() ? self::DATA_VERSION : 3, 'school_id' => $schoolId]);
             $result['ok'] = true;
             $result['server_time'] = $serverTime;
             $result['message'] = $message;
@@ -183,6 +183,7 @@ final class UserSync
             $type = (string) ($user['user_type'] ?? '');
             if ($type === 'student') {
                 self::upsertStudent($schoolId, $user, $counts);
+                RvcGroups::capture($schoolId, $user);
             } elseif ($type === 'staff') {
                 self::upsertStaff($schoolId, $user, $counts);
                 // ถ้า users.php ส่ง timetable มาด้วย (เมื่อแอปได้สิทธิ์ timetable) เก็บตารางสอนของทุกคนในรอบนี้เลย
@@ -445,6 +446,7 @@ final class UserSync
                 ['label' => 'หน้าที่รับผิดชอบ', 'staff' => $staff('oa_duties IS NOT NULL'), 'students' => null],
                 ['label' => 'เลขประจำตัวประชาชน', 'staff' => $staff("rms_people_id REGEXP '^[0-9]{13}$'"), 'students' => $student("COALESCE(idcard, '') <> ''")],
                 ['label' => 'รหัสนักเรียน', 'staff' => null, 'students' => $student("COALESCE(student_code, '') <> ''")],
+                ['label' => 'กลุ่มเรียน', 'staff' => null, 'students' => RvcGroups::ready() ? $student('oa_group_term IS NOT NULL') : 0],
                 ['label' => 'อีเมล', 'staff' => $staff('oa_email IS NOT NULL'), 'students' => $student("COALESCE(email, '') <> ''")],
                 ['label' => 'Google email', 'staff' => $staff('oa_google_email IS NOT NULL'), 'students' => $student('oa_google_email IS NOT NULL')],
                 ['label' => 'ชื่อผู้ใช้ RVC-ONE', 'staff' => $staff('oa_username IS NOT NULL'), 'students' => $student('oa_username IS NOT NULL')],

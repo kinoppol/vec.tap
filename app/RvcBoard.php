@@ -61,7 +61,8 @@ final class RvcBoard
     }
 
     /**
-     * จับคู่กลุ่มเรียนของภาคเรียนนี้ ด้วยรหัสกลุ่ม RMS ก่อน ถ้า RVC-ONE ไม่ส่งรหัสมาจึงใช้ชื่อที่ตรงกันพอดี
+     * จับคู่กลุ่มเรียนของภาคเรียนนี้ ด้วยรหัสกลุ่ม RMS ก่อน ถ้าไม่พบรหัสใช้กลุ่มที่เพิ่มเอง (ไม่มีรหัส) ชื่อตรงกันพอดี
+     * ถ้า RVC-ONE ไม่ส่งรหัสมาใช้ชื่อที่ตรงกันพอดีของกลุ่มใดก็ได้
      * @return callable(array): ?array
      */
     public static function groupFinder(int $schoolId, int $termId): callable
@@ -70,22 +71,26 @@ final class RvcBoard
         $statement->execute(['school_id' => $schoolId, 'term_id' => $termId]);
         $byCode = [];
         $byName = [];
+        $manual = [];
         foreach ($statement->fetchAll() as $group) {
             $code = trim((string) ($group['rms_group_code'] ?? ''));
             if ($code !== '') {
                 $byCode[$code] ??= $group;
+            } else {
+                $manual[trim((string) $group['name'])] ??= $group;
             }
             $byName[trim((string) $group['name'])] ??= $group;
         }
-        return static function (array $row) use ($byCode, $byName): ?array {
+        return static function (array $row) use ($byCode, $byName, $manual): ?array {
             $code = trim((string) ($row['group_code'] ?? ''));
-            return $code !== '' ? ($byCode[$code] ?? null) : ($byName[trim((string) ($row['group_name'] ?? ''))] ?? null);
+            $name = trim((string) ($row['group_name'] ?? ''));
+            return $code !== '' ? ($byCode[$code] ?? $manual[$name] ?? null) : ($byName[$name] ?? null);
         };
     }
 
     /**
      * @param bool|int $replace true = ลบคาบที่จัดในระบบของทุกกลุ่มที่มีข้อมูลใน RVC-ONE ก่อนลง, int = เฉพาะกลุ่มนี้
-     * @return array{term_key: string, added: int, updated: int, removed: list<array>, on_board: int, existing: int, issues: list<array>, groups: array<int, int>}
+     * @return array{term_key: string, added: int, updated: int, removed: list<array>, on_board: int, existing: int, issues: list<array>, groups: array<int, int>, groups_added: int}
      */
     public static function place(int $schoolId, array $term, bool|int $replace = false, int $lockWait = 60): array
     {
@@ -107,7 +112,8 @@ final class RvcBoard
                 $pdo->beginTransaction();
             }
             try {
-                $result = self::mirror($schoolId, (int) $term['id'], $termKey, $replace);
+                $added = RvcGroups::sync($schoolId, (int) $term['id'], $termKey);
+                $result = self::mirror($schoolId, (int) $term['id'], $termKey, $replace) + ['groups_added' => $added];
                 self::saveReport($schoolId, (int) $term['id'], $result);
                 if ($own) {
                     $pdo->commit();
@@ -128,6 +134,9 @@ final class RvcBoard
     {
         $text = sprintf('ลงกระดานภาคเรียน %s แล้ว %d รายการ (เพิ่ม %d แก้ %d นำออก %d)',
             $result['term_key'], $result['on_board'], $result['added'], $result['updated'], count($result['removed']));
+        if (($result['groups_added'] ?? 0) > 0) {
+            $text .= ' · เพิ่มกลุ่มเรียน ' . $result['groups_added'] . ' กลุ่ม';
+        }
         if ($result['existing'] > 0) {
             $text .= ' · ตรงกับคาบที่จัดไว้แล้ว ' . $result['existing'] . ' รายการ';
         }
