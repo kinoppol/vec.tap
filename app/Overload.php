@@ -15,6 +15,7 @@ final class Overload
     public const OFFICIAL = 4;
     public const ABSENCES = [self::SICK => 'ลาป่วย', self::PERSONAL => 'ลากิจ', self::MATERNITY => 'ลาคลอดบุตร', self::OFFICIAL => 'ไปราชการ'];
     public const KINDS = ['makeup' => 'สอนชดเชย', 'substitute' => 'ให้ครูอื่นสอนแทน', 'swap' => 'สลับคาบกับครูอื่น', 'present' => 'มาสอนตามปกติ (ลาไม่เต็มวัน)'];
+    public const EXEMPTS = ['skip' => 'ไม่นับคาบ', 'load' => 'นับเป็นภาระงานปกติ ไม่เบิก'];
     public const HOLIDAY_RULES = [
         'prorate' => 'ลดภาระปกติตามสัดส่วนวันทำการ (หยุด 1 วัน ลด 1 ใน 5)',
         'lessons' => 'ลดภาระปกติเท่าจำนวนคาบที่ตรงกับวันหยุด',
@@ -132,7 +133,10 @@ final class Overload
                 $change = $changes[$date][$lesson['start']] ?? null;
                 if ($holiday !== null) {
                     $row['counted'] = false;
-                    $holidayHours += $lesson['hours'];
+                    $holidayHours += $row['exempt'] === 'skip' ? 0 : $lesson['hours'];
+                } elseif ($row['exempt'] === 'skip') {
+                    $row['counted'] = false;
+                    $row['notes'] = ['ไม่คิดเบิก'];
                 } elseif ($change !== null && $change['kind'] === 'swap') {
                     $row['notes'] = [isset($absences[$date]) ? $absences[$date]['label'] : '', 'สลับคาบกับครู' . $change['partner']];
                 } elseif (isset($absences[$date])) {
@@ -149,7 +153,12 @@ final class Overload
             }
             foreach ($cover as $lesson) {
                 if ($lesson['date'] === $date && $holiday === null) {
-                    $rows[] = ['notes' => ['แทนครู' . $lesson['for']]] + self::row($lesson, $settings);
+                    $row = ['notes' => ['แทนครู' . $lesson['for']]] + self::row($lesson, $settings);
+                    if ($row['exempt'] === 'skip') {
+                        $row['counted'] = false;
+                        $row['notes'][] = 'ไม่คิดเบิก';
+                    }
+                    $rows[] = $row;
                 }
             }
             usort($rows, static fn (array $a, array $b): int => [$a['start'], $a['code']] <=> [$b['start'], $b['code']]);
@@ -166,7 +175,7 @@ final class Overload
                 }
                 $used = array_merge($used, $slots);
                 $taught += $row['hours'];
-                if ($row['students'] <= 0) {
+                if ($row['students'] <= 0 && $row['exempt'] === '') {
                     $warnings[] = trim($row['code'] . ' ' . $row['group']) . self::NO_COUNT;
                     foreach ($row['groups'] !== [] ? $row['groups'] : array_filter([$row['loose_key']]) as $key) {
                         $missing[] = ['key' => (string) $key, 'group' => $row['groups'] !== [] ? (string) $key : '', 'code' => $row['code'], 'name' => $row['name']];
@@ -199,7 +208,7 @@ final class Overload
                     continue;
                 }
                 // ไม่มีจำนวนผู้เรียนก็ไม่มีอัตรา จึงยังเบิกไม่ได้
-                $want = $row['rate'] <= 0 ? 0 : ($plan === null ? $row['hours'] : min($row['hours'], max(0, (int) ($plan[$row['key']] ?? 0))));
+                $want = $row['rate'] <= 0 || $row['exempt'] !== '' ? 0 : ($plan === null ? $row['hours'] : min($row['hours'], max(0, (int) ($plan[$row['key']] ?? 0))));
                 $wanted += $want;
                 $row['claim'] = min($want, $left);
                 $row['normal'] = $row['hours'] - $row['claim'];
@@ -227,7 +236,7 @@ final class Overload
             'key' => $lesson['key'], 'code' => $lesson['code'], 'name' => $lesson['name'], 'level' => $lesson['level'],
             'group' => implode(',', array_keys($lesson['groups'])), 'groups' => array_keys($lesson['groups']), 'loose_key' => (string) ($lesson['loose_key'] ?? ''), 'students' => $students,
             'rate' => self::rate($settings, $lesson['level'], $students), 'start' => $lesson['start'], 'hours' => $lesson['hours'],
-            'counted' => true, 'normal' => 0, 'claim' => 0, 'amount' => 0.0, 'notes' => [],
+            'exempt' => (string) ($lesson['exempt']['mode'] ?? ''), 'counted' => true, 'normal' => 0, 'claim' => 0, 'amount' => 0.0, 'notes' => [],
         ];
     }
 

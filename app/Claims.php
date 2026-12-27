@@ -9,7 +9,7 @@ final class Claims
 
     public static function ready(): bool
     {
-        return self::rows("SHOW TABLES LIKE 'claim_plans'", []) !== [];
+        return self::rows("SHOW TABLES LIKE 'claim_exempt_lessons'", []) !== [];
     }
 
     private static function run(string $sql, array $params): PDOStatement
@@ -221,8 +221,12 @@ final class Claims
         $termKey = RvcTimetable::termKeyFor($term);
         $rvc = $termKey !== null ? print_rvc_lessons($schoolId, $termId, $termKey)['lessons'] : [];
         $counts = [];
+        $named = [];
         foreach (Repo::groups($schoolId) as $group) {
             $counts[(int) $group['id']] = (int) $group['student_count'];
+            if ((int) $group['term_id'] === $termId) {
+                $named[Overload::groupName((string) $group['name'])] = (int) $group['student_count'];
+            }
         }
         $typed = self::groupCounts($schoolId, $termId);
         $byTeacher = [];
@@ -233,7 +237,122 @@ final class Claims
                 $byTeacher[(int) $lesson['teacher_id']][] = $lesson;
             }
         }
-        return array_map([Overload::class, 'mergeLessons'], $byTeacher);
+        $extraIds = [];
+        foreach (self::rows('SELECT * FROM claim_extra_lessons WHERE school_id = :school_id AND term_id = :term_id ORDER BY id', ['school_id' => $schoolId, 'term_id' => $termId]) as $extra) {
+            $teacherId = (int) $extra['teacher_id'];
+            foreach ($byTeacher[$teacherId] ?? [] as $lesson) {
+                // ตารางสอนมีวิชานี้ในเวลาเดียวกันแล้ว ไม่นับซ้ำ
+                if (!isset($lesson['extra']) && (int) $lesson['day_index'] === (int) $extra['day_index'] && trim((string) $lesson['subject_code']) === $extra['subject_code']
+                    && (int) $lesson['start_period'] < (int) $extra['start_period'] + (int) $extra['length_periods'] && (int) $extra['start_period'] < (int) $lesson['start_period'] + (int) $lesson['length_periods']) {
+                    continue 2;
+                }
+            }
+            $byTeacher[$teacherId][] = ['extra' => true, 'student_count' => $typed[$extra['group_name']] ?? $named[$extra['group_name']] ?? 0] + $extra;
+            $extraIds[$teacherId][$extra['day_index'] . '-' . $extra['start_period'] . '-' . $extra['subject_code']] = (int) $extra['id'];
+        }
+        $exempts = self::exempts($schoolId, $termId);
+        $merged = [];
+        foreach ($byTeacher as $teacherId => $lessons) {
+            foreach (Overload::mergeLessons($lessons) as $lesson) {
+                $hash = self::lessonHash($lesson['code'], array_keys($lesson['groups']));
+                $merged[$teacherId][] = $lesson + ['hash' => $hash, 'exempt' => $exempts[$teacherId][$hash] ?? null, 'extra_id' => $extraIds[$teacherId][$lesson['key']] ?? 0];
+            }
+        }
+        return $merged;
+    }
+
+    /* ---------- คาบที่ไม่คิดเบิก และคาบที่เพิ่มเอง ---------- */
+
+    private static function lessonHash(string $code, array $groups): string
+    {
+        $groups = array_map('strval', $groups);
+        sort($groups, SORT_STRING);
+        return sha1(trim($code) . '|' . implode(',', $groups));
+    }
+
+    /** @return array<int, array<string, array{mode: string, reason: string, code: string, groups: string}>> ครู => คาบ */
+    public static function exempts(int $schoolId, int $termId): array
+    {
+        $found = [];
+        foreach (self::rows('SELECT * FROM claim_exempt_lessons WHERE school_id = :school_id AND term_id = :term_id ORDER BY subject_code', ['school_id' => $schoolId, 'term_id' => $termId]) as $row) {
+            $found[(int) $row['teacher_id']][$row['lesson_hash']] = ['mode' => $row['mode'], 'reason' => $row['reason'], 'code' => $row['subject_code'], 'groups' => $row['group_names']];
+        }
+        return $found;
+    }
+
+    public static function saveExempt(int $schoolId, array $term, array $teacher, string $key, string $mode, string $reason, int $userId): void
+    {
+        if (!isset(Overload::EXEMPTS[$mode]) || mb_strlen($reason) > 190) {
+            throw new RuntimeException('เลือกวิธีคิดของคาบนี้');
+        }
+        foreach (self::lessons($schoolId, $term)[(int) $teacher['id']] ?? [] as $lesson) {
+            if ($lesson['key'] === $key) {
+                self::run(
+                    'INSERT INTO claim_exempt_lessons (school_id, term_id, teacher_id, lesson_hash, subject_code, group_names, mode, reason, created_by)
+                     VALUES (:school_id, :term_id, :teacher_id, :hash, :code, :groups, :mode, :reason, :user_id) ON DUPLICATE KEY UPDATE mode = VALUES(mode), reason = VALUES(reason), created_by = VALUES(created_by)',
+                    [
+                        'school_id' => $schoolId, 'term_id' => (int) $term['id'], 'teacher_id' => (int) $teacher['id'], 'hash' => $lesson['hash'], 'code' => $lesson['code'],
+                        'groups' => mb_substr(implode(',', array_keys($lesson['groups'])), 0, 500), 'mode' => $mode, 'reason' => $reason, 'user_id' => $userId,
+                    ]
+                );
+                return;
+            }
+        }
+        throw new RuntimeException('ไม่พบคาบสอนนี้');
+    }
+
+    public static function deleteExempt(int $schoolId, int $termId, int $teacherId, string $hash): void
+    {
+        self::run('DELETE FROM claim_exempt_lessons WHERE school_id = :school_id AND term_id = :term_id AND teacher_id = :teacher_id AND lesson_hash = :hash', ['school_id' => $schoolId, 'term_id' => $termId, 'teacher_id' => $teacherId, 'hash' => $hash]);
+    }
+
+    /** $form: day, start, hours, code, name, group, students (null = ใช้จำนวนที่มีอยู่) */
+    public static function addExtra(int $schoolId, array $term, array $teacher, array $form, int $userId): void
+    {
+        $code = trim((string) $form['code']);
+        $code = preg_match('/^\d{9}$/', $code) === 1 ? substr($code, 0, 5) . '-' . substr($code, 5) : $code;
+        $name = trim((string) $form['name']);
+        $group = Overload::groupName(trim((string) $form['group']));
+        if (Overload::level($code) === 0 || mb_strlen($code) > 32) {
+            throw new RuntimeException('รหัสวิชาต้องขึ้นต้นด้วย 2 (ปวช.) 3 (ปวส.) หรือ 4 (ป.ตรี) เพื่อใช้หาอัตรา');
+        }
+        if ($name === '' || mb_strlen($name) > 255 || $group === '' || mb_strlen($group) > 190 || str_starts_with($group, '@')) {
+            throw new RuntimeException('กรอกชื่อวิชาและกลุ่มเรียน');
+        }
+        ['day' => $day, 'start' => $start, 'hours' => $hours] = $form;
+        if ($day < 0 || $day >= count(ScheduleEngine::DAYS) || $start < 1 || $hours < 1 || $start + $hours - 1 > ScheduleEngine::LAST_PERIOD) {
+            throw new RuntimeException('วันหรือคาบไม่ถูกต้อง คาบสุดท้ายของวันคือคาบ ' . ScheduleEngine::LAST_PERIOD);
+        }
+        foreach (self::lessons($schoolId, $term)[(int) $teacher['id']] ?? [] as $lesson) {
+            if ($lesson['day'] === $day && $lesson['start'] < $start + $hours && $start < $lesson['start'] + $lesson['hours']) {
+                throw new RuntimeException('เวลานี้มีคาบ ' . $lesson['code'] . ' อยู่แล้ว');
+            }
+        }
+        // แถวเดิมที่ถูกตารางสอนจริงแทนที่จนไม่แสดง อาจค้างอยู่ในช่องเวลานี้
+        self::run(
+            'REPLACE INTO claim_extra_lessons (school_id, term_id, teacher_id, day_index, start_period, length_periods, subject_code, subject_name, group_name, created_by)
+             VALUES (:school_id, :term_id, :teacher_id, :day, :start, :hours, :code, :name, :group, :user_id)',
+            ['school_id' => $schoolId, 'term_id' => (int) $term['id'], 'teacher_id' => (int) $teacher['id'], 'day' => $day, 'start' => $start, 'hours' => $hours, 'code' => $code, 'name' => $name, 'group' => $group, 'user_id' => $userId]
+        );
+        if ($form['students'] !== null) {
+            self::saveGroupCount($schoolId, (int) $term['id'], $group, $form['students']);
+        }
+    }
+
+    public static function deleteExtra(int $schoolId, int $termId, int $teacherId, int $id): void
+    {
+        $key = ['school_id' => $schoolId, 'term_id' => $termId, 'teacher_id' => $teacherId, 'id' => $id];
+        $used = self::rows(
+            'SELECT c.id FROM claim_extra_lessons x JOIN teaching_changes c ON c.term_id = x.term_id
+               AND ((c.teacher_id = x.teacher_id AND c.start_period = x.start_period AND WEEKDAY(c.lesson_date) = x.day_index)
+                 OR (c.kind = \'swap\' AND c.partner_id = x.teacher_id AND c.other_start = x.start_period AND WEEKDAY(c.other_date) = x.day_index))
+             WHERE x.school_id = :school_id AND x.term_id = :term_id AND x.teacher_id = :teacher_id AND x.id = :id LIMIT 1',
+            $key
+        );
+        if ($used !== []) {
+            throw new RuntimeException('คาบนี้มีการสอนแทน/ชดเชย/สลับคาบอยู่ ยกเลิกรายการเหล่านั้นก่อน');
+        }
+        self::run('DELETE FROM claim_extra_lessons WHERE school_id = :school_id AND term_id = :term_id AND teacher_id = :teacher_id AND id = :id', $key);
     }
 
     /** คาบที่ RVC-ONE ไม่ส่งกลุ่มเรียนมา เก็บจำนวนผู้เรียนตามครูและรหัสวิชาแทนชื่อกลุ่ม */
@@ -538,6 +657,7 @@ final class Claims
         $absences = self::absences($schoolId, $from, $to);
         $counts = self::knownCounts($lessons);
         $typed = self::groupCounts($schoolId, $termId);
+        $exempts = self::exempts($schoolId, $termId);
         $changes = [];
         $cover = [];
         foreach (self::changes($schoolId, $termId) as $row) {
@@ -553,6 +673,7 @@ final class Claims
                 $cover[(int) $row['partner_id']][] = [
                     'key' => 'c' . $row['id'], 'date' => $row['lesson_date'], 'for' => PrintSheet::firstName((string) $row['teacher_name']), 'start' => (int) $row['start_period'], 'hours' => (int) $row['length_periods'],
                     'code' => $row['subject_code'], 'name' => $row['subject_name'], 'level' => Overload::level((string) $row['subject_code']), 'groups' => $groups, 'loose_key' => $loose, 'loose' => $typed[$loose] ?? 0,
+                    'exempt' => $exempts[(int) $row['teacher_id']][self::lessonHash((string) $row['subject_code'], array_keys($groups))] ?? null,
                 ];
             }
         }

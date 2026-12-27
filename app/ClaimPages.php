@@ -36,7 +36,7 @@ function page_claims(): void
     ['terms' => $terms, 'term' => $term] = claims_term($schoolId);
     $depts = Claims::depts($user, $schoolId);
     $tab = (string) ($_GET['tab'] ?? 'summary');
-    if (!in_array($tab, $admin ? ['summary', 'changes', 'split', 'groups', 'settings'] : ['summary', 'changes', 'split', 'groups'], true)) {
+    if (!in_array($tab, $admin ? ['summary', 'lessons', 'changes', 'split', 'groups', 'settings'] : ['summary', 'lessons', 'changes', 'split', 'groups'], true)) {
         $tab = 'summary';
     }
     $data += ['terms' => $terms, 'term' => $term, 'depts' => $depts, 'tab' => $tab];
@@ -71,6 +71,8 @@ function page_claims(): void
         $everyone = Claims::allTeachers($schoolId);
         $teaching = Claims::lessons($schoolId, $term);
         $data += ['allTeachers' => $everyone, 'noDept' => array_values(array_filter($everyone, static fn (array $teacher): bool => $teacher['dept'] === '' && isset($teaching[(int) $teacher['id']]))), 'delegates' => Claims::delegates($schoolId), 'rvcHolidays' => Claims::rvcHolidays($schoolId), 'holidays' => array_filter(Claims::holidays($schoolId), static fn (string $date): bool => $date >= date('Y-m-d', strtotime(($term['start_date'] ?: date('Y-m-d')) . ' -7 days')), ARRAY_FILTER_USE_KEY), 'posts' => PrintSheet::posts($teachers, $dept)];
+    } elseif ($tab === 'lessons') {
+        $data += claims_lessons_data($schoolId, $term, $dept);
     } elseif ($period !== null && $data['started']) {
         $data['doc'] = Claims::documents($schoolId, $term, $period);
         if ($tab === 'summary') {
@@ -100,6 +102,35 @@ function page_claims(): void
     render('claims', $data);
 }
 
+/** คาบสอนทั้งภาคเรียนของครูที่เลือก กับคาบที่ระบุว่าไม่คิดเบิก */
+function claims_lessons_data(int $schoolId, array $term, string $dept): array
+{
+    $teachers = Claims::teachersOf($schoolId, $dept);
+    $ids = array_map('intval', array_column($teachers, 'id'));
+    $teacherId = (int) ($_GET['teacher'] ?? 0);
+    $lessons = Claims::lessons($schoolId, $term);
+    if (!in_array($teacherId, $ids, true)) {
+        $teacherId = array_values(array_filter($ids, static fn (int $id): bool => isset($lessons[$id])))[0] ?? $ids[0] ?? 0;
+    }
+    $groups = [];
+    foreach ($lessons as $list) {
+        foreach ($list as $lesson) {
+            $groups += $lesson['level'] === 4 ? $lesson['groups'] : [];
+        }
+    }
+    foreach (Repo::groups($schoolId) as $group) {
+        if ((int) $group['term_id'] === (int) $term['id'] && $group['level'] === 'ป.ตรี') {
+            $groups[Overload::groupName((string) $group['name'])] = 0;
+        }
+    }
+    ksort($groups, SORT_NATURAL);
+    $mine = $lessons[$teacherId] ?? [];
+    return [
+        'deptTeachers' => $teachers, 'teacherId' => $teacherId, 'teacherLessons' => $mine, 'degreeGroups' => array_keys($groups),
+        'staleExempts' => array_diff_key(Claims::exempts($schoolId, (int) $term['id'])[$teacherId] ?? [], array_flip(array_column($mine, 'hash'))),
+    ];
+}
+
 /** คาบที่ครูในแผนกไม่อยู่ในงวดนี้ พร้อมวิธีจัดการที่บันทึกไว้ */
 function claims_changes_data(int $schoolId, array $term, array $period, string $dept): array
 {
@@ -127,7 +158,7 @@ function claims_changes_data(int $schoolId, array $term, array $period, string $
         foreach ($dates as $date => $absence) {
             $week = intdiv((int) round((strtotime($date) - strtotime($from)) / 86400), 7) + (int) $period['week_from'];
             foreach ($lessons[$id] ?? [] as $lesson) {
-                if (isset($holidays[$date]) || $lesson['day'] !== (int) date('N', strtotime($date)) - 1 || $week < (int) ($settings['opens'][$lesson['level']] ?? 1)) {
+                if (isset($holidays[$date]) || ($lesson['exempt']['mode'] ?? '') === 'skip' || $lesson['day'] !== (int) date('N', strtotime($date)) - 1 || $week < (int) ($settings['opens'][$lesson['level']] ?? 1)) {
                     continue;
                 }
                 $away[] = ['teacher_id' => $id, 'teacher' => $teacher['name'], 'date' => $date, 'absence' => $absence, 'lesson' => $lesson, 'change' => $saved[$id . '|' . $date . '|' . $lesson['start']] ?? null];
@@ -232,6 +263,33 @@ function page_claims_post(): void
             case 'change_delete':
                 Claims::deleteChange($schoolId, $term, $dept, (int) post_string('id'));
                 flash('ยกเลิกรายการแล้ว คาบนั้นกลับไปเป็นคาบที่ไม่นับ');
+                break;
+            case 'extra':
+            case 'extra_delete':
+            case 'exempt':
+            case 'exempt_delete':
+                $teacher = $ownTeacher();
+                $back['teacher'] = (int) $teacher['id'];
+                if ($action === 'extra') {
+                    $students = post_string('students');
+                    if ($students !== '' && (preg_match('/^\d{1,3}$/', $students) !== 1 || (int) $students < 1)) {
+                        throw new RuntimeException('จำนวนผู้เรียนต้องเป็นตัวเลข');
+                    }
+                    Claims::addExtra($schoolId, $term, $teacher, [
+                        'day' => (int) post_string('day'), 'start' => (int) post_string('start_period'), 'hours' => (int) post_string('length_periods'), 'code' => post_string('subject_code'),
+                        'name' => post_string('subject_name'), 'group' => post_string('group_name'), 'students' => $students === '' ? null : (int) $students,
+                    ], (int) $user['id']);
+                    flash('เพิ่มคาบสอนแล้ว');
+                } elseif ($action === 'extra_delete') {
+                    Claims::deleteExtra($schoolId, $termId, (int) $teacher['id'], (int) post_string('id'));
+                    flash('ลบคาบที่เพิ่มไว้แล้ว');
+                } elseif ($action === 'exempt') {
+                    Claims::saveExempt($schoolId, $term, $teacher, post_string('lesson'), post_string('mode'), post_string('reason'), (int) $user['id']);
+                    flash('บันทึกคาบที่ไม่คิดเบิกแล้ว');
+                } else {
+                    Claims::deleteExempt($schoolId, $termId, (int) $teacher['id'], post_string('hash'));
+                    flash('ลบรายการยกเว้นแล้ว');
+                }
                 break;
             case 'groups':
                 $needOpen();

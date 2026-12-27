@@ -18,7 +18,7 @@ $action = e(url('/claims'));
 $money = static fn (float $value): string => number_format($value, 2);
 $time = static fn (int $period): string => str_replace(':', '.', ScheduleEngine::TIMES[$period - 1] ?? '');
 $span = static fn (int $start, int $hours): string => $time($start) . '–' . $time($start + $hours) . ' (คาบ ' . $start . ($hours > 1 ? '–' . ($start + $hours - 1) : '') . ')';
-$tabs = ['summary' => ['สรุปและพิมพ์', 'bi-printer'], 'changes' => ['ลา สอนแทน ชดเชย สลับคาบ', 'bi-arrow-left-right'], 'split' => ['แบ่งคาบเบิก', 'bi-scissors'], 'groups' => ['จำนวนผู้เรียน', 'bi-people']] + ($admin ? ['settings' => ['ตั้งค่า', 'bi-gear']] : []);
+$tabs = ['summary' => ['สรุปและพิมพ์', 'bi-printer'], 'lessons' => ['คาบสอน', 'bi-calendar3'], 'changes' => ['ลา สอนแทน ชดเชย สลับคาบ', 'bi-arrow-left-right'], 'split' => ['แบ่งคาบเบิก', 'bi-scissors'], 'groups' => ['จำนวนผู้เรียน', 'bi-people']] + ($admin ? ['settings' => ['ตั้งค่า', 'bi-gear']] : []);
 ?>
 <div class="card toolbar claim-pick">
     <form method="get" action="<?= $action ?>" class="row-actions">
@@ -53,6 +53,7 @@ $tabs = ['summary' => ['สรุปและพิมพ์', 'bi-printer'], 'c
 <div class="banner warn">ภาคเรียนนี้ยังไม่มีวันเปิดภาคเรียน จึงนับสัปดาห์ไม่ได้<?= $admin ? ' ซิงค์จาก RVC-ONE ที่ ตั้งค่า › ซิงค์ RVC-ONE หรือกรอกเองที่แท็บตั้งค่า' : ' ให้ผู้ดูแลซิงค์จาก RVC-ONE หรือตั้งค่าให้' ?></div>
 <?php return; endif; ?>
 <?php if ($dept === ''): ?><p class="empty">ยังไม่มีครูที่ระบุแผนก ซิงค์ข้อมูลครูจาก RVC-ONE ก่อน</p><?php return; endif; ?>
+<?php if ($tab === 'lessons') { require app_root() . '/views/partials/claims_lessons.php'; return; } ?>
 <?php if ($closed): ?><div class="banner ok">งวดนี้ปิดเมื่อ <?= e(thai_datetime((string) $period['closed_at'])) ?> เอกสารเป็นฉบับที่เก็บไว้ แก้ไขไม่ได้<?= $admin ? '' : ' ถ้าต้องแก้ให้ผู้ดูแลหรืองานวิชาการยกเลิกการปิดงวด' ?></div><?php endif; ?>
 <?php if ($period === null && $tab !== 'summary'): ?><p class="empty">สร้างงวดเบิกที่แท็บสรุปและพิมพ์ก่อน</p><?php return; endif; ?>
 

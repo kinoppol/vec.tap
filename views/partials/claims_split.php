@@ -42,7 +42,7 @@ foreach ($doc['people'] as $item) {
                     <td><?= e(ScheduleEngine::DAYS[$index]) ?><small><?= e($span($row['start'], $row['hours'])) ?></small></td>
                     <td><?= e($row['code'] . ' ' . $row['name']) ?><small><?= e($row['group']) ?><?= $row['notes'] !== [] ? ' · ' . e(implode(' ', $row['notes'])) : '' ?></small></td>
                     <td class="num"><?= $row['students'] ?></td><td class="num"><?= $money((float) $row['rate']) ?></td><td class="num"><?= $row['hours'] ?></td>
-                    <td><?php if ($row['counted']): ?><input class="claim-hours" type="number" min="0" max="<?= $row['hours'] ?>" name="hours[<?= e($row['key']) ?>]" value="<?= $row['claim'] ?>" aria-label="คาบเบิก <?= e($row['code']) ?>" <?= $closed ? 'disabled' : '' ?>><?php else: ?><?= $day['holiday'] !== null ? 'หยุด ' . e($day['holiday']) : 'ไม่นับ' ?><?php endif; ?></td>
+                    <td><?php if (($row['exempt'] ?? '') === 'load' && $row['counted']): ?>ภาระงานปกติ ไม่เบิก<?php elseif ($row['counted']): ?><input class="claim-hours" type="number" min="0" max="<?= $row['hours'] ?>" name="hours[<?= e($row['key']) ?>]" value="<?= $row['claim'] ?>" aria-label="คาบเบิก <?= e($row['code']) ?>" <?= $closed ? 'disabled' : '' ?>><?php else: ?><?= $day['holiday'] !== null ? 'หยุด ' . e($day['holiday']) : 'ไม่นับ' ?><?php endif; ?></td>
                     <td class="num"><?= $row['claim'] > 0 ? $money((float) $row['amount']) : '' ?></td>
                 </tr>
                 <?php endforeach; ?>
