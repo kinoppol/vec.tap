@@ -50,7 +50,7 @@ $tabs = ['summary' => ['สรุปและพิมพ์', 'bi-printer'], 'c
 </div></div>
 <?php if ($tab === 'settings') { require app_root() . '/views/partials/claims_settings.php'; return; } ?>
 <?php if (!$started): ?>
-<div class="banner warn">ภาคเรียนนี้ยังไม่มีวันเปิดภาคเรียน จึงนับสัปดาห์ไม่ได้<?= $admin ? ' ตั้งได้ที่แท็บตั้งค่า' : ' ให้ผู้ดูแลหรืองานวิชาการตั้งค่าให้' ?></div>
+<div class="banner warn">ภาคเรียนนี้ยังไม่มีวันเปิดภาคเรียน จึงนับสัปดาห์ไม่ได้<?= $admin ? ' ซิงค์จาก RVC-ONE ที่ ตั้งค่า › ซิงค์ RVC-ONE หรือกรอกเองที่แท็บตั้งค่า' : ' ให้ผู้ดูแลซิงค์จาก RVC-ONE หรือตั้งค่าให้' ?></div>
 <?php return; endif; ?>
 <?php if ($dept === ''): ?><p class="empty">ยังไม่มีครูที่ระบุแผนก ซิงค์ข้อมูลครูจาก RVC-ONE ก่อน</p><?php return; endif; ?>
 <?php if ($closed): ?><div class="banner ok">งวดนี้ปิดเมื่อ <?= e(thai_datetime((string) $period['closed_at'])) ?> เอกสารเป็นฉบับที่เก็บไว้ แก้ไขไม่ได้<?= $admin ? '' : ' ถ้าต้องแก้ให้ผู้ดูแลหรืองานวิชาการเปิดงวด' ?></div><?php endif; ?>

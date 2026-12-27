@@ -68,7 +68,7 @@ function page_claims(): void
     $data = ['dept' => $dept, 'periods' => $periods, 'period' => $period, 'settings' => $settings, 'started' => !empty($term['start_date'])] + $data;
     if ($tab === 'settings') {
         $teachers = Repo::teachers($schoolId);
-        $data += ['allTeachers' => $teachers, 'delegates' => Claims::delegates($schoolId), 'holidays' => array_filter(Claims::holidays($schoolId), static fn (string $date): bool => $date >= date('Y-m-d', strtotime(($term['start_date'] ?: date('Y-m-d')) . ' -7 days')), ARRAY_FILTER_USE_KEY), 'posts' => PrintSheet::posts($teachers, $dept)];
+        $data += ['allTeachers' => $teachers, 'delegates' => Claims::delegates($schoolId), 'rvcHolidays' => Claims::rvcHolidays($schoolId), 'holidays' => array_filter(Claims::holidays($schoolId), static fn (string $date): bool => $date >= date('Y-m-d', strtotime(($term['start_date'] ?: date('Y-m-d')) . ' -7 days')), ARRAY_FILTER_USE_KEY), 'posts' => PrintSheet::posts($teachers, $dept)];
     } elseif ($period !== null && $data['started']) {
         $data['doc'] = Claims::documents($schoolId, $term, $period);
         if ($tab === 'changes') {
@@ -327,7 +327,8 @@ function claims_save_settings(int $schoolId, int $termId, array $term): void
         $settings['heads'][post_string('dept')] = mb_substr(post_string('signer_head'), 0, 150);
     }
     $settings['heads'] = array_filter($settings['heads']);
-    $start = claims_date(post_string('start_date'));
+    // วันเปิดที่มาจาก RVC-ONE แก้ที่ต้นทาง
+    $start = ($term['dates_source'] ?? 'app') === 'rvc' ? (string) $term['start_date'] : claims_date(post_string('start_date'));
     if ($start !== (string) ($term['start_date'] ?? '')) {
         Database::pdo()->prepare('UPDATE terms SET start_date = :start WHERE id = :id AND school_id = :school_id')->execute(['start' => $start, 'id' => $termId, 'school_id' => $schoolId]);
     }

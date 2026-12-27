@@ -67,7 +67,8 @@ final class UserSync
             // ตารางจาก RVC-ONE คือตารางสอนจริง ลงกระดานทุกรอบ รวมข้อมูลของภาคเรียนปัจจุบันที่โอนมาก่อนหน้านี้
             $board = RvcBoard::auto($schoolId, array_values(array_filter([...self::$boardTerms, RvcBoard::currentTermKey($schoolId)])));
             $leaves = $live ? RvcLeave::auto($schoolId, $forced) : '';
-            $message = self::summary($counts) . ($board !== '' ? ' · ' . $board : '') . ($leaves !== '' ? ' · ' . $leaves : '');
+            $calendar = $live ? RvcCalendar::auto($schoolId) : '';
+            $message = self::summary($counts) . ($board !== '' ? ' · ' . $board : '') . ($leaves !== '' ? ' · ' . $leaves : '') . ($calendar !== '' ? ' · ' . $calendar : '');
             self::saveState($schoolId, $serverTime, true, $message);
             Database::pdo()->prepare('UPDATE oa_sync_state SET data_version = :version WHERE school_id = :school_id')
                 ->execute(['version' => self::DATA_VERSION, 'school_id' => $schoolId]);

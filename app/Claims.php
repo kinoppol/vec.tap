@@ -98,8 +98,20 @@ final class Claims
         return self::run('SELECT holiday_date, MIN(name) FROM holidays WHERE school_id = :school_id GROUP BY holiday_date ORDER BY holiday_date', ['school_id' => $schoolId])->fetchAll(PDO::FETCH_KEY_PAIR);
     }
 
+    /** วันหยุดที่โอนจาก RVC-ONE @return array<string, true> */
+    public static function rvcHolidays(int $schoolId): array
+    {
+        if (self::rows("SHOW COLUMNS FROM holidays LIKE 'source'", []) === []) {
+            return [];
+        }
+        return array_fill_keys(self::run("SELECT holiday_date FROM holidays WHERE school_id = :school_id AND source = 'rvc'", ['school_id' => $schoolId])->fetchAll(PDO::FETCH_COLUMN), true);
+    }
+
     public static function saveHoliday(int $schoolId, int $termId, string $date, string $name): void
     {
+        if (isset(self::rvcHolidays($schoolId)[$date])) {
+            throw new RuntimeException('วันหยุดนี้มาจาก RVC-ONE ต้องแก้ที่ RMS แล้วซิงค์ใหม่');
+        }
         self::run('DELETE FROM holidays WHERE school_id = :school_id AND holiday_date = :date', ['school_id' => $schoolId, 'date' => $date]);
         if ($name !== '') {
             self::run('INSERT INTO holidays (school_id, term_id, holiday_date, name) VALUES (:school_id, :term_id, :date, :name)', ['school_id' => $schoolId, 'term_id' => $termId, 'date' => $date, 'name' => mb_substr($name, 0, 255)]);
@@ -157,7 +169,7 @@ final class Claims
             $start = Overload::monday((string) $term['start_date'], (int) $period['week_from']);
             $end = Overload::addDays(Overload::monday((string) $term['start_date'], (int) $period['week_to']), 6);
             if ($period['closed_at'] !== null && $date >= $start && $date <= $end) {
-                throw new RuntimeException("งวดสัปดาห์ที่ {$period['week_from']}–{$period['week_to']} ของแผนก{$teacher['dept']}ปิดแล้ว ต้องเปิดงวดก่อนจึงแก้ข้อมูลของวันที่ " . Overload::shortDate($date) . ' ได้');
+                throw new RuntimeException("งวดสัปดาห์ที่ {$period['week_from']}–{$period['week_to']} ของ{$teacher['dept']}ปิดแล้ว ต้องเปิดงวดก่อนจึงแก้ข้อมูลของวันที่ " . Overload::shortDate($date) . ' ได้');
             }
         }
     }

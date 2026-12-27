@@ -12,7 +12,7 @@
         </table></div>
         <p class="hint">ผู้เรียนไม่ถึงเกณฑ์คิดตามรายหัว เช่น ปวส. 6 คน = 270 ÷ 30 × 6 = 54 บาท</p>
         <div class="claim-form">
-            <label>วันเปิดภาคเรียน (สัปดาห์ที่ 1)<input type="date" name="start_date" required value="<?= e((string) ($term['start_date'] ?? '')) ?>"></label>
+            <label>วันเปิดภาคเรียน (สัปดาห์ที่ 1)<?= ($term['dates_source'] ?? '') === 'rvc' ? ' · จาก RVC-ONE' : '' ?><input type="date" name="start_date" required value="<?= e((string) ($term['start_date'] ?? '')) ?>" <?= ($term['dates_source'] ?? '') === 'rvc' ? 'disabled' : '' ?>></label>
             <label>ภาระงานปกติต่อสัปดาห์<input type="number" min="0" max="60" name="quota" value="<?= (int) $settings['quota'] ?>" required></label>
             <label>ภาระงานปกติช่วงที่ยังเปิดไม่ครบทุกระดับ<input type="number" min="0" max="60" name="quota_partial" value="<?= (int) $settings['quota_partial'] ?>" required></label>
             <label>เบิกได้สูงสุดต่อสัปดาห์<input type="number" min="0" max="60" name="cap" value="<?= (int) $settings['cap'] ?>" required></label>
@@ -22,7 +22,7 @@
         <p class="hint">เว้นว่างไว้เพื่อใช้ชื่อจากตำแหน่งใน RVC-ONE</p>
         <div class="claim-form">
             <?php foreach ($signerLabels as $post => $label): ?><label><?= e($label) ?><input type="text" maxlength="150" name="signer_<?= $post ?>" value="<?= e($settings['signers'][$post]) ?>" placeholder="<?= e($posts[$post] !== '' ? $posts[$post] : 'ไม่พบใน RVC-ONE') ?>"></label><?php endforeach; ?>
-            <?php if ($dept !== ''): ?><label>หัวหน้าแผนก<?= e($dept) ?><input type="text" maxlength="150" name="signer_head" value="<?= e($settings['heads'][$dept] ?? '') ?>" placeholder="<?= e($posts['head'] !== '' ? $posts['head'] : 'ไม่พบใน RVC-ONE') ?>"></label><?php endif; ?>
+            <?php if ($dept !== ''): ?><label>หัวหน้า<?= e(preg_match('/^แผนก/u', $dept) === 1 ? $dept : 'แผนก' . $dept) ?><input type="text" maxlength="150" name="signer_head" value="<?= e($settings['heads'][$dept] ?? '') ?>" placeholder="<?= e($posts['head'] !== '' ? $posts['head'] : 'ไม่พบใน RVC-ONE') ?>"></label><?php endif; ?>
         </div>
         <button class="btn btn-primary" type="submit">บันทึกการตั้งค่า</button>
     </form>
@@ -40,11 +40,12 @@
 </section>
 <section class="card">
     <header class="card-head"><strong>วันหยุด</strong></header>
+    <p class="hint">วันหยุดจาก RVC-ONE ขึ้นให้เองหลังซิงค์ เพิ่มเองเฉพาะวันที่ยังไม่มีในรายการ</p>
     <form method="post" action="<?= $action ?>" class="claim-form">
         <?= $hidden('holiday') ?>
         <label>วันที่<input type="date" name="date" required></label>
         <label>ชื่อวันหยุด<input type="text" name="name" maxlength="255" required placeholder="เช่น วันเข้าพรรษา"></label>
         <button class="btn" type="submit">เพิ่มวันหยุด</button>
     </form>
-    <ul class="claim-list"><?php foreach ($holidays as $date => $name): ?><li><span><?= e(Overload::shortDate($date) . ' · ' . $name) ?></span><form method="post" action="<?= $action ?>"><?= $hidden('holiday', ['date' => $date, 'name' => '']) ?><button class="btn btn-danger" type="submit">ลบ</button></form></li><?php endforeach; ?></ul>
+    <ul class="claim-list"><?php foreach ($holidays as $date => $name): ?><li><span><?= e(Overload::shortDate($date) . ' · ' . $name) ?></span><?php if (isset($rvcHolidays[$date])): ?><small class="tone-muted">จาก RVC-ONE</small><?php else: ?><form method="post" action="<?= $action ?>"><?= $hidden('holiday', ['date' => $date, 'name' => '']) ?><button class="btn btn-danger" type="submit">ลบ</button></form><?php endif; ?></li><?php endforeach; ?></ul>
 </section>
